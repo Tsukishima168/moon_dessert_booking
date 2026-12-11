@@ -18,8 +18,8 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter-latin', displa
 // 網站基本資訊（計畫1：安南區・果菜市場・本原街在地）
 const siteConfig = {
   name: 'MOON MOON | 月島甜點',
-  title: '月島甜點 | 安南區果菜市場・本原街療癒系甜點預訂',
-  description: '安南區本原街・果菜市場周邊療癒系甜點工作室。從情緒出發的甜點設計，結合 Kiwimu MBTI，為你找到最適合當下的甜點。本原街自取，配送需求請先確認。',
+  title: '月島甜點 | 台南安南區本原街・果菜市場甜點預訂',
+  description: '台南安南區本原街・果菜市場周邊的甜點店，主要做千層蛋糕、戚風蛋糕、巴斯克乳酪和提拉米蘇，也可以用 Kiwimu MBTI 測驗挑甜點。本原街自取，配送需求請先確認。',
   url: 'https://shop.kiwimu.com',
   locale: 'zh_TW',
   type: 'website' as const, // Fix TypeScript type
@@ -41,19 +41,23 @@ const publicMenuHighlights = [
 
 const publicStorePhone = process.env.NEXT_PUBLIC_STORE_PHONE;
 
+// 五站共用同一個店家實體代號（以 map 為準），搜尋引擎才會認成同一家店。
+const storeEntityId = 'https://map.kiwimu.com/#moonmoon';
+
 const structuredData = {
   '@context': 'https://schema.org',
   '@graph': [
     {
       '@type': 'Bakery',
-      '@id': `${siteConfig.url}#business`,
-      name: 'MOON MOON 月島甜點',
+      '@id': storeEntityId,
+      name: 'Moon Moon 月島甜點',
+      alternateName: ['月島甜點店', 'MOON MOON'],
       image: siteConfig.image,
-      url: siteConfig.url,
+      url: 'https://map.kiwimu.com/',
       ...(publicStorePhone ? { telephone: publicStorePhone } : {}),
       address: {
         '@type': 'PostalAddress',
-        streetAddress: '台南市安南區本原街一段97巷168號',
+        streetAddress: '本原街一段97巷168號',
         addressLocality: '安南區',
         addressRegion: '台南市',
         postalCode: '709',
@@ -83,7 +87,13 @@ const structuredData = {
       priceRange: '$$',
       servesCuisine: 'Dessert',
       description: siteConfig.description,
-      hasMenu: `${siteConfig.url}/#menu-section`,
+      hasMenu: 'https://map.kiwimu.com/menu',
+      hasMap: 'https://maps.google.com/?cid=8615751481764511188',
+      sameAs: [
+        'https://www.instagram.com/moon_moon_dessert/',
+        'https://lin.ee/MndRHE2',
+        'https://kiwimu.com',
+      ],
       acceptsReservations: true,
     },
     {
@@ -94,7 +104,7 @@ const structuredData = {
       inLanguage: 'zh-TW',
       description: siteConfig.description,
       publisher: {
-        '@id': `${siteConfig.url}#business`,
+        '@id': storeEntityId,
       },
       potentialAction: {
         '@type': 'OrderAction',
@@ -113,7 +123,7 @@ const structuredData = {
           name,
           category: '甜點',
           brand: {
-            '@id': `${siteConfig.url}#business`,
+            '@id': storeEntityId,
           },
         },
       })),
@@ -129,7 +139,7 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
-  keywords: ['本原街甜點', '安南區果菜市場甜點', '果菜市場附近甜點', '安南區甜點', '月島甜點', '安南區美食', 'MBTI甜點', '療癒甜點', '甜點訂購', 'MoonMoon Dessert'],
+  keywords: ['本原街甜點', '安南區果菜市場甜點', '果菜市場附近甜點', '安南區甜點', '月島甜點', '安南區美食', 'MBTI甜點', '千層蛋糕', '戚風蛋糕', '巴斯克', '提拉米蘇', '甜點訂購', 'MoonMoon Dessert'],
   authors: [{ name: 'Moon Moon Dessert Studio' }],
   creator: 'Moon Moon Dessert Studio',
   publisher: 'Moon Moon Dessert Studio',
