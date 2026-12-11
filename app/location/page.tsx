@@ -6,11 +6,11 @@ import SectionHeading from '@/components/ui/SectionHeading';
 export const metadata: Metadata = {
   title: '門市資訊',
   description:
-    '月島甜點門市資訊：台南市安南區本原街一段 97 巷 168 號，果菜市場周邊。週一公休；週二至五 13:00–18:00；週六日 11:00–18:00。',
+    '月島甜點門市資訊：台南市安南區本原街一段 97 巷 168 號，果菜市場周邊。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。',
   alternates: { canonical: '/location' },
   openGraph: {
     title: '門市資訊 | MOON MOON 月島甜點',
-    description: '台南市安南區本原街一段 97 巷 168 號，果菜市場周邊。週一公休；週二至五 13:00–18:00；週六日 11:00–18:00。',
+    description: '台南市安南區本原街一段 97 巷 168 號，果菜市場周邊。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。',
     url: 'https://shop.kiwimu.com/location',
     type: 'article',
   },
@@ -47,7 +47,7 @@ export default function LocationPage() {
               台南市安南區本原街一段 97 巷 168 號（709 台南市，果菜市場周邊）
             </p>
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
-              週一公休；週二至五 13:00–18:00；週六日 11:00–18:00
+              週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00
               <br />
               臨時營業異動請看<a href="https://www.instagram.com/moon_moon_dessert/" target="_blank" rel="noopener noreferrer" className="text-moon-accent underline underline-offset-4 hover:text-moon-text transition-colors">月島 Instagram 公告</a>；已預訂的取貨日期與時段以訂單內容為準
             </p>
