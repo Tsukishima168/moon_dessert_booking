@@ -46,7 +46,7 @@ export default function ShippingPage() {
               自取地址：台南市安南區本原街一段 97 巷 168 號（月島甜點店，果菜市場周邊）。
             </p>
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
-              週一公休；週二至五 13:00–18:00；週六日 11:00–18:00。臨時營業異動請看<a href="https://www.instagram.com/moon_moon_dessert/" target="_blank" rel="noopener noreferrer" className="text-moon-accent underline underline-offset-4 hover:text-moon-text transition-colors">月島 Instagram 公告</a>。預訂取貨時段與營業時間分開安排，請從結帳頁當時開放的日期及時段選擇，並依訂單內容取貨。
+              週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。臨時營業異動請看<a href="https://www.instagram.com/moon_moon_dessert/" target="_blank" rel="noopener noreferrer" className="text-moon-accent underline underline-offset-4 hover:text-moon-text transition-colors">月島 Instagram 公告</a>。預訂取貨時段與營業時間分開安排，請從結帳頁當時開放的日期及時段選擇，並依訂單內容取貨。
             </p>
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
               請從結帳頁可選的日期安排預訂。不同品項所需準備時間可能不同，急件請先透過 LINE 確認能否安排。

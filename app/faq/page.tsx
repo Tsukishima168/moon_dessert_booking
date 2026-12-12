@@ -61,7 +61,7 @@ const faqSchema = {
       name: '自取地點與時間是？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '自取地點為台南市安南區本原街一段 97 巷 168 號（月島甜點店）。週一公休；週二至五 13:00–18:00；週六日 11:00–18:00。臨時異動請看月島 Instagram 公告（https://www.instagram.com/moon_moon_dessert/）；預訂取貨請從結帳頁開放的日期與時段選擇，並依訂單內容取貨。',
+        text: '自取地點為台南市安南區本原街一段 97 巷 168 號（月島甜點店）。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。臨時異動請看月島 Instagram 公告（https://www.instagram.com/moon_moon_dessert/）；預訂取貨請從結帳頁開放的日期與時段選擇，並依訂單內容取貨。',
       },
     },
     {
@@ -104,7 +104,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '自取地點與時間是？',
-        a: '自取地點為台南市安南區本原街一段 97 巷 168 號（月島甜點店）。週一公休；週二至五 13:00–18:00；週六日 11:00–18:00。臨時異動請看月島 Instagram 公告（https://www.instagram.com/moon_moon_dessert/）；預訂取貨請從結帳頁開放的日期與時段選擇，並依訂單內容取貨。',
+        a: '自取地點為台南市安南區本原街一段 97 巷 168 號（月島甜點店）。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。臨時異動請看月島 Instagram 公告（https://www.instagram.com/moon_moon_dessert/）；預訂取貨請從結帳頁開放的日期與時段選擇，並依訂單內容取貨。',
       },
       {
         q: '宅配範圍與運費怎麼算？',
