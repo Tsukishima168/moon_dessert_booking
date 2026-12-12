@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Eyebrow from '@/components/ui/Eyebrow';
 import SectionHeading from '@/components/ui/SectionHeading';
@@ -7,12 +8,11 @@ export const metadata: Metadata = {
   title: '服務條款',
   description: '月島甜點網站服務條款。',
   alternates: { canonical: '/terms' },
-  openGraph: {
+  ...shareMetadata({
     title: '服務條款 | MOON MOON 月島甜點',
     description: '月島甜點網站服務條款。',
     url: 'https://shop.kiwimu.com/terms',
-    type: 'article',
-  },
+  }),
 };
 
 type TermsSection = { title: string; body: string };

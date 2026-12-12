@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Eyebrow from '@/components/ui/Eyebrow';
@@ -10,12 +11,11 @@ export const metadata: Metadata = {
   description:
     '月島甜點常見問題整理：Kiwimu MBTI 甜點是什麼、怎麼訂購、自取與宅配時段、運費與預訂天數、付款方式、保存與退換貨。',
   alternates: { canonical: '/faq' },
-  openGraph: {
+  ...shareMetadata({
     title: '常見問題 | MOON MOON 月島甜點',
     description: '訂購、自取、宅配、付款、保存與退換貨的常見問題一次看。',
     url: 'https://shop.kiwimu.com/faq',
-    type: 'article',
-  },
+  }),
 };
 
 // FAQPage 結構化資料 — 從 app/about/page.tsx 移至此頁（避免重複），供 AI 搜尋引擎與 Google rich result 引用。

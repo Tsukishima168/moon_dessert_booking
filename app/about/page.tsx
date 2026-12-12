@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -9,13 +10,12 @@ export const metadata: Metadata = {
   description:
     '月島甜點是台南安南區本原街的甜點工作室，結合 Kiwimu MBTI 的人格甜點宇宙。從情緒與狀態出發，為你現在的狀態找到一塊適合的甜點。本原街自取，配送需求請先確認。',
   alternates: { canonical: '/about' },
-  openGraph: {
+  ...shareMetadata({
     title: '品牌故事 — 月島 × Kiwimu | MOON MOON 月島甜點',
     description:
       '台南安南區本原街甜點工作室 × Kiwimu 人格甜點宇宙。從情緒與狀態出發的甜點設計。',
     url: 'https://shop.kiwimu.com/about',
-    type: 'article',
-  },
+  }),
 };
 
 // FAQPage 結構化資料已移至 /faq（app/faq/page.tsx），避免同一組 JSON-LD 在兩個 URL 重複出現。

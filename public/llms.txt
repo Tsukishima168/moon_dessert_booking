@@ -2,6 +2,12 @@
 
 此檔案提供 AI 助理與搜尋系統可安全引用的公開資訊。內容限於品牌、公開菜單、地點與訂購方式；不包含後台、API、顧客資料、付款資料、營運細節或內部流程。
 
+## 公開查詢入口
+
+- [菜單與價格](https://map.kiwimu.com/menu) · [即時可訂品項](https://shop.kiwimu.com/)
+- [門市地址、營業時間與交通](https://shop.kiwimu.com/location)
+- [取貨與配送](https://shop.kiwimu.com/shipping) · [訂購問答](https://shop.kiwimu.com/faq) · [退換貨](https://shop.kiwimu.com/refund)
+
 ## 品牌
 
 - 網站：<https://shop.kiwimu.com>

@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import { productCategoryLabel } from '@/lib/product-copy';
 import type { Metadata } from 'next';
 import Image from 'next/image';
@@ -46,10 +47,10 @@ export async function generateMetadata({ params }: ProductPageParams): Promise<M
     return { title: '找不到商品' };
   }
 
-  const rawDescription = item.tagline || item.description || '';
+  const rawDescription = item.tagline?.trim() || item.description?.trim() || `${item.name}｜查看月島甜點的商品規格與供應資訊，取貨安排以訂購頁面為準。`;
   const description = rawDescription.length > 120
     ? `${rawDescription.slice(0, 120)}…`
-    : rawDescription || undefined;
+    : rawDescription;
   const canonicalSlug = item.slug || item.id;
   const url = `${SITE_URL}/product/${canonicalSlug}`;
 
@@ -57,25 +58,12 @@ export async function generateMetadata({ params }: ProductPageParams): Promise<M
     title: item.name,
     description,
     alternates: { canonical: `/product/${canonicalSlug}` },
-    openGraph: {
+    ...shareMetadata({
       title: `${item.name} | ${SITE_NAME}`,
       description,
       url,
-      type: 'article',
-      images: item.image_url ? [{ url: item.image_url }] : undefined,
-    },
-    // 商品頁沒有自己的 twitter 設定時會繼承全站的 logo 圖；有商品圖就讓 twitter 跟 og 一致。
-    // 沒有商品圖（例如 3 款飲品）就不覆寫，沿用全站預設。
-    ...(item.image_url
-      ? {
-          twitter: {
-            card: 'summary_large_image' as const,
-            title: `${item.name} | ${SITE_NAME}`,
-            description,
-            images: [item.image_url],
-          },
-        }
-      : {}),
+      image: item.image_url?.trim() || item.gallery_urls?.find(photo => photo?.trim()),
+    }),
   };
 }
 
