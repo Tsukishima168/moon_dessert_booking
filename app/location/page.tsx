@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Eyebrow from '@/components/ui/Eyebrow';
@@ -8,12 +9,11 @@ export const metadata: Metadata = {
   description:
     '月島甜點門市資訊：台南市安南區本原街一段 97 巷 168 號，果菜市場周邊。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。',
   alternates: { canonical: '/location' },
-  openGraph: {
+  ...shareMetadata({
     title: '門市資訊 | MOON MOON 月島甜點',
     description: '台南市安南區本原街一段 97 巷 168 號，果菜市場周邊。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。',
     url: 'https://shop.kiwimu.com/location',
-    type: 'article',
-  },
+  }),
 };
 
 const GOOGLE_MAPS_QUERY = encodeURIComponent('台南市安南區本原街一段97巷168號 月島甜點');

@@ -1,3 +1,4 @@
+import { shopLogo } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
@@ -23,21 +24,8 @@ const siteConfig = {
   url: 'https://shop.kiwimu.com',
   locale: 'zh_TW',
   type: 'website' as const, // Fix TypeScript type
-  image: 'https://res.cloudinary.com/dvizdsv4m/image/upload/v1768743629/Dessert-Chinese_u8uoxt.png', // OG 分享圖
+  image: shopLogo,
 };
-
-// 公開菜單摘要（只放品名，不放價格與庫存）。品名對齊現行菜單（2026-10-27 內容檢核 S6：
-// 「茶香巴斯克」「草莓莓果千層」等已不在售）。菜單改版時請一併更新，並同步 public/llms.txt。
-const publicMenuHighlights = [
-  '北海道經典｜巴斯克乳酪',
-  '檸檬｜巴斯克乳酪',
-  '北海道十勝低糖原味｜千層蛋糕',
-  '檸檬日本柚子｜千層蛋糕',
-  '貝里詩奶酒｜提拉米蘇',
-  '經典｜提拉米蘇',
-  '北海道十勝戚風蛋糕',
-  '經典烤布丁｜乾濕分離',
-];
 
 const publicStorePhone = process.env.NEXT_PUBLIC_STORE_PHONE;
 
@@ -98,7 +86,6 @@ const structuredData = {
       sameAs: [
         'https://www.instagram.com/moon_moon_dessert/',
         'https://lin.ee/MndRHE2',
-        'https://kiwimu.com',
       ],
       acceptsReservations: true,
     },
@@ -117,22 +104,6 @@ const structuredData = {
         target: siteConfig.url,
         name: '線上預訂本季甜點',
       },
-    },
-    {
-      '@type': 'OfferCatalog',
-      '@id': `${siteConfig.url}#menu-highlights`,
-      name: '月島甜點公開菜單摘要',
-      itemListElement: publicMenuHighlights.map((name) => ({
-        '@type': 'Offer',
-        itemOffered: {
-          '@type': 'Product',
-          name,
-          category: '甜點',
-          brand: {
-            '@id': storeEntityId,
-          },
-        },
-      })),
     },
   ],
 };
@@ -287,7 +258,14 @@ export default function RootLayout({
                     var nextSearch = url.searchParams.toString();
                     window.history.replaceState({}, '', url.pathname + (nextSearch ? '?' + nextSearch : '') + url.hash);
                   }
-                  if (Array.from(url.searchParams.keys()).length > 0) {
+                  // 保留廣告點擊識別碼給歸因使用，只有這些參數時由 canonical 合併。
+                  var clickParams = [
+                    'utm_id', 'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic', 'gclid',
+                    'gbraid', 'wbraid', 'dclid', 'fbclid', 'igsh',
+                    'igshid', 'msclkid', 'ttclid', 'twclid', 'li_fat_id',
+                    'srsltid',
+                  ];
+                  if (Array.from(url.searchParams.keys()).some((key) => !clickParams.includes(key))) {
                     var robots = document.querySelector('meta[name="robots"]') || document.createElement('meta');
                     robots.setAttribute('name', 'robots');
                     robots.setAttribute('content', 'noindex,nofollow');

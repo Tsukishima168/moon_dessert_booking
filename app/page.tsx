@@ -43,6 +43,7 @@ function HomePageContent() {
   const [menuItems, setMenuItems] = useState<MenuItemWithVariants[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   // 宅配總開關（/api/settings）：設定回來前先當作 false（不標「可宅配」，也不會閃出再消失）；
@@ -72,41 +73,45 @@ function HomePageContent() {
 
   // 取得菜單資料和分類
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setError('載入菜單逾時，請檢查網路後再試一次。');
+      setLoading(false);
+    }, 15000);
+
     async function fetchData() {
+      setLoading(true);
+      setError('');
       try {
-        // 帶上 MBTI 參數
-        const menuUrl = mbtiType
-          ? `/api/menu?mbti=${mbtiType}`
-          : '/api/menu';
-
-        // 同時取得菜單和分類
-        const [menuResponse, categoriesResponse] = await Promise.all([
-          fetch(menuUrl),
-          fetch('/api/categories'),
-        ]);
-
-        const menuData = await menuResponse.json();
-        const categoriesData = await categoriesResponse.json();
-
-        if (menuData.success) {
-          setMenuItems(menuData.data);
-        } else {
-          setError(menuData.message);
-        }
-
-        if (categoriesData.success) {
-          setCategories(categoriesData.data);
-        }
-      } catch (err) {
-        console.error('取得資料失敗:', err);
-        setError('無法載入菜單，請稍後再試');
+        const menuUrl = mbtiType ? `/api/menu?mbti=${encodeURIComponent(mbtiType)}` : '/api/menu';
+        const [menu, groups] = await Promise.all(
+          [menuUrl, '/api/categories'].map(async url => {
+            const response = await fetch(url, { signal });
+            if (!response.ok) throw new Error('Menu request failed');
+            const payload = await response.json();
+            if (!payload?.success || !Array.isArray(payload.data)) throw new Error('Invalid menu data');
+            return payload.data;
+          })
+        );
+        if (signal.aborted) return;
+        setMenuItems(menu);
+        setCategories(groups);
+      } catch {
+        if (!signal.aborted) setError('無法載入菜單，請稍後再試。');
       } finally {
-        setLoading(false);
+        window.clearTimeout(timeout);
+        if (!signal.aborted) setLoading(false);
       }
     }
 
-    fetchData();
-  }, [mbtiType]);
+    void fetchData();
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [mbtiType, retry]);
 
   // 按分類分組商品（依搜尋結果過濾）
   const getItemsByCategory = (categoryId: string) => {
@@ -172,6 +177,7 @@ function HomePageContent() {
     return (
       <div className="min-h-screen bg-moon-black">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
+          <span role="status" className="sr-only">正在載入菜單</span>
           {/* Hero 骨架 */}
           <div className="flex flex-col items-center gap-4 mb-12 sm:mb-16">
             <div className="skeleton h-16 w-44 sm:h-20 sm:w-56" />
@@ -194,12 +200,12 @@ function HomePageContent() {
           <h2 className="text-xl font-light text-moon-accent mb-4 tracking-wide">
             無法載入
           </h2>
-          <p className="text-sm text-moon-muted mb-6 leading-relaxed">{error}</p>
+          <p role="alert" className="text-sm text-moon-muted mb-6 leading-relaxed">{error}</p>
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => setRetry(value => value + 1)}
             className="border border-moon-border text-moon-text px-8 py-3 text-sm tracking-widest hover:bg-moon-border transition-colors"
           >
-            重新載入頁面
+            重新載入菜單
           </button>
         </div>
       </div>
@@ -306,8 +312,14 @@ export default function HomePage() {
       fallback={
         <div className="min-h-screen bg-moon-black flex items-center justify-center">
           <div className="text-center">
-            <div className="animate-spin text-moon-accent mx-auto mb-4 w-12 h-12 border-2 border-moon-accent border-t-transparent rounded-full" />
-            <p className="text-sm text-moon-muted tracking-widest">載入甜點中…</p>
+            <h1 className="text-xl text-moon-text">台南安南區・月島甜點預訂</h1>
+            <p className="my-4 px-4 text-moon-muted">千層蛋糕、戚風、巴斯克與提拉米蘇，可預訂本原街門市自取。</p>
+            <nav aria-label="訂購資訊" className="flex flex-wrap justify-center gap-5 text-moon-text underline">
+              <a href="https://map.kiwimu.com/menu">查看菜單</a>
+              <a href="/location">門市交通</a>
+              <a href="/faq">訂購常見問題</a>
+            </nav>
+            <noscript>請啟用 JavaScript 以選擇商品及完成訂購。</noscript>
           </div>
         </div>
       }

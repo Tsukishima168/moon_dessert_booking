@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Eyebrow from '@/components/ui/Eyebrow';
@@ -7,12 +8,11 @@ export const metadata: Metadata = {
   title: '退換貨政策',
   description: '月島甜點取消、更改訂單、商品問題與退款進度的聯絡及申請方式。',
   alternates: { canonical: '/refund' },
-  openGraph: {
+  ...shareMetadata({
     title: '退換貨政策 | MOON MOON 月島甜點',
     description: '取消、更改訂單與商品問題的聯絡方式。',
     url: 'https://shop.kiwimu.com/refund',
-    type: 'article',
-  },
+  }),
 };
 
 type PolicySection = { title: string; body: string };
