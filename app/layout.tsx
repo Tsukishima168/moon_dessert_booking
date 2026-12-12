@@ -170,10 +170,11 @@ export const metadata: Metadata = {
     google: '2RFBMYJ30DsIGKJ9nRS1286s4lbJNFMOsK7s_QDQhSs',
   },
 
+  manifest: '/shop.webmanifest',
   icons: {
     icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
     shortcut: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/moon-180.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 
