@@ -1,3 +1,4 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -7,15 +8,14 @@ import SectionHeading from '@/components/ui/SectionHeading';
 export const metadata: Metadata = {
   title: '品牌故事 — 月島 × Kiwimu',
   description:
-    '月島甜點是台南安南區本原街的甜點工作室，結合 Kiwimu MBTI 的人格甜點宇宙。從情緒與狀態出發，為你現在的狀態找到一塊適合的甜點。本原街自取或宅配到府。',
+    '月島甜點是台南安南區本原街的甜點工作室，結合 Kiwimu MBTI 的人格甜點宇宙。從情緒與狀態出發，為你現在的狀態找到一塊適合的甜點。本原街自取，配送需求請先確認。',
   alternates: { canonical: '/about' },
-  openGraph: {
+  ...shareMetadata({
     title: '品牌故事 — 月島 × Kiwimu | MOON MOON 月島甜點',
     description:
       '台南安南區本原街甜點工作室 × Kiwimu 人格甜點宇宙。從情緒與狀態出發的甜點設計。',
     url: 'https://shop.kiwimu.com/about',
-    type: 'article',
-  },
+  }),
 };
 
 // FAQPage 結構化資料已移至 /faq（app/faq/page.tsx），避免同一組 JSON-LD 在兩個 URL 重複出現。
@@ -35,7 +35,7 @@ export default function AboutPage() {
           <div className="flex justify-center mb-6">
             <Eyebrow bordered>ABOUT · KIWIMU UNIVERSE</Eyebrow>
           </div>
-          <h1 className="brand-display text-2xl sm:text-3xl lg:text-4xl mb-6 leading-snug">
+          <h1 className="brand-display text-2xl sm:text-3xl lg:text-4xl mb-6 leading-snug sm:leading-9 lg:leading-10">
             月島還是一間甜點店，
             <br className="hidden sm:block" />
             只是我們先問：你現在是什麼狀態？
@@ -89,10 +89,10 @@ export default function AboutPage() {
           <SectionHeading className="mb-8 sm:mb-12" title="安南區・本原街" subtitle="月島在台南的座標" />
           <div className="space-y-4 max-w-2xl mx-auto">
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
-              月島落在台南市安南區本原街一段 97 巷，果菜市場的邊上。這裡不是觀光大街，而是日常會經過的地方——就像甜點本來該有的位置。
+              月島落在台南市安南區本原街一段 97 巷 168 號，果菜市場的邊上。這裡不是觀光大街，而是日常會經過的地方——就像甜點本來該有的位置。
             </p>
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
-              本季品項依網站當季供應，可選擇本原街自取，或宅配到府。
+              本季品項依網站當季供應，可預訂本原街自取；宅配是否開放，請查看結帳頁或先透過 LINE 確認。
             </p>
           </div>
         </section>
@@ -119,7 +119,7 @@ export default function AboutPage() {
           </p>
           <Link
             href="/"
-            className="inline-block bg-moon-accent text-moon-black px-8 py-4 text-xs sm:text-sm tracking-[0.3em] hover:bg-moon-text transition-colors"
+            className="inline-block shop-cta px-8 py-4 text-xs sm:text-sm tracking-[0.3em] transition-colors"
           >
             直接預訂本季甜點
           </Link>

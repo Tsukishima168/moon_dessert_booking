@@ -7,12 +7,26 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { LogOut, ShoppingCart, User } from 'lucide-react';
 
-import KiwimuUniverseRail from '@/components/KiwimuUniverseRail';
+import KiwimuUniverseRail, { readSupabaseLoginStatus } from '@/components/KiwimuUniverseRail';
+import type { KiwimuUniverseNavigationDetails } from '@/components/KiwimuUniverseRail';
 import ThemeToggle from '@/components/ThemeToggle';
-import { clearServerSession, getResolvedUser } from '@/lib/client-auth';
-import { supabase } from '@/lib/supabase';
+import { hasStoredAuthSessionHint } from '@/lib/auth-cookie-hint';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
+import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
+
+// Universe rail：點擊送 universe_nav_click（trackShopEvent 會再加 site_id／source_site／attribution）。
+const trackUniverseNav = (eventName: 'universe_nav_click', details: KiwimuUniverseNavigationDetails) => {
+  trackShopEvent(eventName, { ...details });
+};
+// login_status 只讀 session 狀態，不走 getResolvedUser（它會同步 server session、送 site_visited，有副作用）。
+// supabase-js（約 62 KB gzip）不再隨每一頁載入：沒有 session cookie 的訪客一定是 anonymous
+// （getSession 在沒有儲存的 session 時回 null），不需要載入 SDK；有 cookie 才動態載入照舊查詢。
+const getUniverseLoginStatus = async () => {
+  if (!hasStoredAuthSessionHint()) return 'anonymous' as const;
+  const { supabase } = await import('@/lib/supabase');
+  return readSupabaseLoginStatus(supabase);
+};
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -27,7 +41,29 @@ export default function Navbar() {
 
   const isAdminRoute = pathname?.startsWith('/admin');
 
+  // supabase-js 延後到「確實需要」才載入（見 hasStoredAuthSessionHint）：
+  // 有 session cookie、或使用者剛完成 Passport 登入時才 import；匿名訪客的頁面不下載它。
+  const authSubscriptionRef = useRef<{ unsubscribe: () => void } | null>(null);
+  const authSubscribePromiseRef = useRef<Promise<void> | null>(null);
+
+  const ensureAuthSubscription = useCallback(() => {
+    if (!authSubscribePromiseRef.current) {
+      const pending = import('@/lib/supabase').then(({ supabase }) => {
+        // 若 effect 已清理（authSubscribePromiseRef 被清掉），就不要再訂閱。
+        if (authSubscribePromiseRef.current !== pending) return;
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+          setCurrentUser(session?.user ?? null);
+          setAuthReady(true);
+        });
+        authSubscriptionRef.current = subscription;
+      });
+      authSubscribePromiseRef.current = pending;
+    }
+    return authSubscribePromiseRef.current;
+  }, []);
+
   const restoreAuth = useCallback(async () => {
+    const { getResolvedUser } = await import('@/lib/client-auth');
     const user = await getResolvedUser();
     setCurrentUser(user);
     setAuthReady(true);
@@ -37,25 +73,43 @@ export default function Navbar() {
   useEffect(() => {
     setHasHydrated(true);
 
-    void restoreAuth();
+    // 沒有 session cookie：確定是訪客，直接顯示登入鈕，不載入 supabase-js。
+    // 之後有兩條路接上：Passport 登入完成事件（handlePassportComplete），或分頁重新可見／取得焦點時
+    // 發現 cookie 出現（別的分頁／網站登入後回來；原本由 auth-js 的 visibilitychange 重讀 cookie 觸發 SIGNED_IN）。
+    if (hasStoredAuthSessionHint()) {
+      void restoreAuth();
+      void ensureAuthSubscription();
+    } else {
+      setAuthReady(true);
+    }
 
     const handlePassportComplete = () => {
       setAuthError(null);
+      void ensureAuthSubscription();
       void restoreAuth().then(() => router.refresh());
     };
 
-    window.addEventListener(PASSPORT_AUTH_COMPLETE_EVENT, handlePassportComplete);
+    // 尚未連上 supabase（authSubscribePromiseRef 為空）而 cookie 已出現，才補連線；連上後交給 auth-js 自己處理。
+    const handleReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (authSubscribePromiseRef.current || !hasStoredAuthSessionHint()) return;
+      void ensureAuthSubscription();
+      void restoreAuth();
+    };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setCurrentUser(session?.user ?? null);
-      setAuthReady(true);
-    });
+    window.addEventListener(PASSPORT_AUTH_COMPLETE_EVENT, handlePassportComplete);
+    document.addEventListener('visibilitychange', handleReturn);
+    window.addEventListener('focus', handleReturn);
 
     return () => {
       window.removeEventListener(PASSPORT_AUTH_COMPLETE_EVENT, handlePassportComplete);
-      subscription.unsubscribe();
+      document.removeEventListener('visibilitychange', handleReturn);
+      window.removeEventListener('focus', handleReturn);
+      authSubscribePromiseRef.current = null;
+      authSubscriptionRef.current?.unsubscribe();
+      authSubscriptionRef.current = null;
     };
-  }, [restoreAuth, router]);
+  }, [ensureAuthSubscription, restoreAuth, router]);
 
   const totalItems = hasHydrated ? getTotalItems() : 0;
 
@@ -77,6 +131,10 @@ export default function Navbar() {
     try {
       setLoggingOut(true);
       setAuthError(null);
+      const [{ clearServerSession }, { supabase }] = await Promise.all([
+        import('@/lib/client-auth'),
+        import('@/lib/supabase'),
+      ]);
       if (!await clearServerSession()) throw new Error('server_logout_failed');
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
@@ -101,6 +159,8 @@ export default function Navbar() {
 
     setAuthLoginBusy(true);
     setAuthError(null);
+    // 登入視窗開著的這段時間先把 auth 模組預熱，登入完成後 restoreAuth 不必再等下載。
+    void import('@/lib/client-auth');
     openPassportLogin({
       returnTo: window.location.href,
       intent: 'shop_navbar_login',
@@ -114,21 +174,21 @@ export default function Navbar() {
 
         setAuthError('登入已完成，但會員狀態尚未同步，請再試一次。');
       },
-      onError: (detail) => {
+      onError: () => {
         setAuthLoginBusy(false);
-        setAuthError(detail.message || '登入失敗，請再試一次。');
+        setAuthError('登入未完成，請依登入頁指示操作；若視窗被阻擋，請允許彈出視窗後再試。');
       },
     });
   };
 
   return (
     <>
-      {!isAdminRoute ? <KiwimuUniverseRail currentSite="shop" /> : null}
+      {!isAdminRoute ? <KiwimuUniverseRail currentSite="shop" onTrack={trackUniverseNav} getLoginStatus={getUniverseLoginStatus} /> : null}
       <nav
-        className={`sticky top-0 z-30 border-b border-moon-border bg-moon-black/90 backdrop-blur-sm ${isAdminRoute ? 'admin-shell' : ''}`}
+        className={`sticky top-0 z-30 border-b border-moon-border bg-moon-black/90 backdrop-blur-xs ${isAdminRoute ? 'admin-shell' : 'shop-navbar'}`}
       >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between sm:h-20">
+        <div className={`flex h-16 items-center justify-between sm:h-20 ${isAdminRoute ? '' : 'shop-navbar-main'}`}>
           <Link href="/" className="flex min-h-11 min-w-0 items-center group">
             <Image
               src="https://res.cloudinary.com/dvizdsv4m/image/upload/v1769501262/%E6%A8%99%E6%BA%96%E5%AD%97-04_swnuoh.png"
@@ -141,30 +201,9 @@ export default function Navbar() {
           </Link>
 
           <div className="hidden items-center gap-6 md:flex">
-            <a
-              href="https://map.kiwimu.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-11 items-center gap-1 text-sm tracking-widest text-moon-muted transition-colors hover:text-moon-accent"
-            >
-              品牌地圖
-            </a>
-            <a
-              href="https://kiwimu.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-11 items-center gap-1 text-sm tracking-widest text-moon-muted transition-colors hover:text-moon-accent"
-            >
-              MBTI測驗
-            </a>
-            <button
-              type="button"
-              onClick={handleLogin}
-              disabled={authLoginBusy}
-              className="flex min-h-11 items-center gap-1 text-sm tracking-widest text-moon-muted transition-colors hover:text-moon-accent"
-            >
-              {authLoginBusy ? '登入中...' : '甜點護照'}
-            </button>
+            <Link href="/#menu-section" className="flex min-h-11 items-center text-sm text-moon-text hover:text-moon-accent">選購甜點</Link>
+            <Link href="/shipping" className="flex min-h-11 items-center text-sm text-moon-muted hover:text-moon-accent">取貨說明</Link>
+            <button type="button" onClick={handleLogin} disabled={authLoginBusy} className="flex min-h-11 items-center text-sm text-moon-muted hover:text-moon-accent">{authLoginBusy ? '登入中…' : '我的訂單'}</button>
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2">
@@ -242,7 +281,7 @@ export default function Navbar() {
           </div>
         </div>
         {authError ? (
-          <div role="alert" className="pb-3 text-center text-xs text-red-300">
+          <div role="alert" className="pb-3 text-center text-xs shop-status-error">
             {authError}
             {authError.startsWith('登出') && (
               <button type="button" onClick={handleLogout} disabled={loggingOut} className="ml-2 min-h-11 px-3 underline underline-offset-4">

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react';
 import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
+import { isDeliveryAvailableInSettings } from '@/lib/delivery-type';
 import Image from 'next/image';
 import Link from 'next/link';
 
@@ -105,7 +106,8 @@ export default function CartSidebar() {
     };
   }, [closeCart, isOpen]);
 
-  // 免運門檻（讀公開業務設定，串接後台「配送與取貨」）
+  // 免運門檻（讀公開業務設定，串接後台「配送與取貨」）。
+  // 宅配總開關關閉時門檻視為 0（不顯示「再買 $N 享免運」）：結帳頁宅配是「暫停開放」，免運提示只會誤導。
   const [freeShipThreshold, setFreeShipThreshold] = useState(0);
   useEffect(() => {
     let active = true;
@@ -115,7 +117,9 @@ export default function CartSidebar() {
         if (!active || !isRecord(s)) return;
         const ds = s.delivery_settings;
         const t =
-          isRecord(ds) && typeof ds.free_delivery_threshold === 'number'
+          isDeliveryAvailableInSettings(s) &&
+          isRecord(ds) &&
+          typeof ds.free_delivery_threshold === 'number'
             ? ds.free_delivery_threshold
             : 0;
         setFreeShipThreshold(t);
@@ -135,7 +139,7 @@ export default function CartSidebar() {
       {/* 背景遮罩 */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/80 z-40 transition-opacity backdrop-blur-sm"
+          className="fixed inset-0 bg-black/80 z-40 transition-opacity backdrop-blur-xs"
           onClick={closeCart}
         />
       )}
@@ -150,7 +154,7 @@ export default function CartSidebar() {
         aria-label="購物車"
         tabIndex={-1}
         className={`
-          fixed top-0 right-0 h-full w-full sm:max-w-md bg-moon-black border-l border-moon-border shadow-2xl z-50
+          shop-cart-drawer fixed top-0 right-0 h-full w-full sm:max-w-md bg-moon-black border-l border-moon-border shadow-2xl z-50
           transform transition-transform duration-500 ease-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full'}
         `}
@@ -185,7 +189,7 @@ export default function CartSidebar() {
             <div className="flex-1 flex flex-col items-center justify-center text-moon-muted p-8">
               <ShoppingBag size={64} strokeWidth={1} className="mb-4 opacity-30" />
               <p className="text-sm tracking-wider mb-2">購物車是空的</p>
-              <p className="text-xs text-moon-muted/60 mb-8">加入甜點開始選購吧</p>
+              <p className="text-xs text-moon-muted mb-8">加入甜點開始選購吧</p>
               <button
                 onClick={closeCart}
                 className="border border-moon-border text-moon-text px-8 py-3 text-sm tracking-widest hover:bg-moon-border transition-colors"
@@ -204,7 +208,7 @@ export default function CartSidebar() {
                   >
                     <div className="flex gap-4">
                       {/* 商品圖片 */}
-                      <div className="relative w-20 h-20 flex-shrink-0 bg-moon-gray">
+                      <div className="relative w-20 h-20 shrink-0 bg-moon-gray">
                         {item.image_url ? (
                           <Image
                             src={item.image_url}
@@ -343,7 +347,7 @@ export default function CartSidebar() {
                     });
                     closeCart();
                   }}
-                  className="block w-full bg-moon-accent text-moon-black py-3 sm:py-4 text-xs sm:text-sm tracking-widest hover:bg-moon-text transition-colors text-center"
+                  className="block w-full shop-cta py-3 sm:py-4 text-xs sm:text-sm tracking-widest transition-colors text-center"
                 >
                   前往結帳
                 </Link>

@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { clearServerSession, getServerSessionUser } from '@/lib/client-auth';
 import { supabase } from '@/lib/supabase';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
+import { MemberOffers } from '@/components/shared/member-offers';
 
 interface Order {
   id: string;
@@ -127,6 +128,7 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'offers') setActiveTab('offers');
     void loadAccount();
 
     const handlePassportComplete = () => {
@@ -167,10 +169,10 @@ export default function AccountPage() {
         setAuthLoginBusy(false);
         router.refresh();
       },
-      onError: (detail) => {
+      onError: () => {
         setAuthLoginBusy(false);
         setAuthMissing(true);
-        setError(detail.message || '登入未完成，請允許彈出視窗後再試一次。');
+        setError('登入未完成，請依登入頁指示操作；若視窗被阻擋，請允許彈出視窗後再試。');
       },
     });
   };
@@ -200,7 +202,7 @@ export default function AccountPage() {
       setSuccessMessage('會員資料已更新。');
     } catch (saveError) {
       console.error('更新會員資料錯誤:', saveError);
-      setError(saveError instanceof Error ? saveError.message : '更新會員資料失敗');
+      setError('會員資料儲存失敗，請稍後重試。');
     } finally {
       setSavingProfile(false);
     }
@@ -247,7 +249,7 @@ export default function AccountPage() {
 
   return (
     <div className="min-h-screen bg-moon-dark text-moon-text">
-      <header className="sticky top-0 z-10 border-b border-moon-border bg-moon-black/95 backdrop-blur">
+      <header className="sticky top-0 z-10 min-[641px]:top-[calc(var(--ku-rail-height)+var(--shop-navbar-h))] border-b border-moon-border bg-moon-black/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
           <div>
             <p className="brand-eyebrow">Moon Passport</p>
@@ -308,11 +310,12 @@ export default function AccountPage() {
           </div>
         ) : null}
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-6">
-          <TabsList className="w-full justify-start gap-2 bg-moon-black/80 p-1 md:w-auto">
-            <TabsTrigger value="overview">總覽</TabsTrigger>
-            <TabsTrigger value="orders">訂單</TabsTrigger>
-            <TabsTrigger value="profile">個人資料</TabsTrigger>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-col gap-6">
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-2 bg-moon-black/80 p-1 md:w-auto">
+            <TabsTrigger value="overview" className="min-h-11 data-active:bg-moon-accent data-active:text-moon-black">總覽</TabsTrigger>
+            <TabsTrigger value="orders" className="min-h-11 data-active:bg-moon-accent data-active:text-moon-black">訂單</TabsTrigger>
+            <TabsTrigger value="offers" className="min-h-11 data-active:bg-moon-accent data-active:text-moon-black">我的優惠</TabsTrigger>
+            <TabsTrigger value="profile" className="min-h-11 data-active:bg-moon-accent data-active:text-moon-black">個人資料</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
@@ -374,7 +377,7 @@ export default function AccountPage() {
                   action={(
                     <Link
                       href="/"
-                      className="inline-flex h-8 items-center justify-center rounded-lg bg-primary px-2.5 text-sm font-medium text-primary-foreground transition-all hover:opacity-90"
+                      className="inline-flex min-h-11 items-center justify-center shop-cta px-2.5 text-sm font-medium transition-all"
                     >
                       開始訂購
                     </Link>
@@ -399,7 +402,7 @@ export default function AccountPage() {
                 action={(
                   <Link
                     href="/"
-                    className="inline-flex h-8 items-center justify-center rounded-lg bg-primary px-2.5 text-sm font-medium text-primary-foreground transition-all hover:opacity-90"
+                    className="inline-flex min-h-11 items-center justify-center shop-cta px-2.5 text-sm font-medium transition-all"
                   >
                     開始訂購
                   </Link>
@@ -410,6 +413,7 @@ export default function AccountPage() {
             )}
           </TabsContent>
 
+          <TabsContent value="offers"><MemberOffers /></TabsContent>
           <TabsContent value="profile" className="space-y-6">
             <div className="rounded-xl border border-moon-border bg-moon-black p-6">
               <div className="mb-6">
@@ -460,7 +464,7 @@ export default function AccountPage() {
                     className="border-moon-border bg-moon-dark/80 text-moon-muted"
                   />
                   <p className="text-xs text-moon-muted">
-                    Email 由登入帳號提供，這一輪不開放在前台直接修改。
+                    Email 由登入帳號提供，無法在此修改。
                   </p>
                 </div>
               </div>

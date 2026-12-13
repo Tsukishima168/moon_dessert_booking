@@ -1,9 +1,11 @@
 import { OrderItem } from './supabase';
 import { createAdminClient } from './supabase-admin';
 import { sendEmail } from './email/resend';
+import { escapeEmailText, renderEmailTextTemplate } from './email/html';
 import { orderReadyTemplate } from './email/templates/order-ready';
 import { orderCancelledTemplate } from './email/templates/order-cancelled';
 import { fetchBusinessSettings } from '@/src/repositories/settings.repository';
+import { MBTI_PATTERN } from '@/src/lib/attribution';
 import {
   getStoreInfo,
   getPaymentSettings,
@@ -31,6 +33,12 @@ export type StatusNotificationChannel = 'discord' | 'email';
 //   優先用 Bot Token（DISCORD_TOKEN）直接發到該頻道（與 map 相同機制），
 //   無 token 時 fallback 用 Webhook。每則訊息都加來源標籤，方便在共用頻道區分 shop 與 map/menu。
 const DISCORD_API = 'https://discord.com/api/v10';
+
+// Discord 品項列：店家出單要看尺寸，品名後面帶規格（例：• 北海道十勝戚風蛋糕｜六吋 x1）
+function formatDiscordItemLine(item: { name: string; quantity: number; variant_name?: string }): string {
+  const variant = item.variant_name && item.variant_name !== '標準' ? `｜${item.variant_name}` : '';
+  return `• ${item.name}${variant} x${item.quantity}`;
+}
 const DISCORD_ORDER_CHANNEL_ID =
   process.env.DISCORD_ORDER_CHANNEL_ID || '1467024414699819152'; // #月島訂單通知
 const DISCORD_SOURCE_LABEL =
@@ -49,8 +57,11 @@ export async function sendDiscordNotify(message: string, embed?: unknown): Promi
   }
 
   // 來源標籤：在共用頻道中標明這則訊息來自 shop
+  // allowed_mentions.parse=[]：訊息內含顧客姓名等使用者輸入，一律不解析任何提及
+  //（@everyone / @here / 角色 / 使用者），bot 與 webhook 兩條路徑共用此 payload。
   const payload: Record<string, unknown> = {
     content: `〔🛍️ ${DISCORD_SOURCE_LABEL}〕\n${message}`,
+    allowed_mentions: { parse: [] },
   };
   if (embed) payload.embeds = [embed];
 
@@ -71,6 +82,7 @@ export async function sendDiscordNotify(message: string, embed?: unknown): Promi
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
@@ -107,24 +119,33 @@ export async function sendCustomerEmail(data: {
     const v = item.variant_name ? ` (${item.variant_name})` : '';
     return `  • ${item.name}${v} x${item.quantity} ($${item.price * item.quantity})`;
   }).join('\n');
-  const emailHtml = `<h1>${storeName} 訂單確認</h1>
-    <p>訂單編號: <b>${data.orderId}</b></p>
-    <p>金額: <b style="color:blue;font-size:18px">$${data.totalPrice}</b></p>
-    <hr/><h3>商品明細:</h3><pre>${itemsList}</pre><hr/>
-    <p>取貨/配送時間: <b>${data.pickupTime}</b></p>
-    ${data.deliveryMethod === 'delivery' ? `<p>配送地址: ${data.deliveryAddress}</p>` : '<p>取貨方式: 門市自取</p>'}
-    <div style="background:#eee;padding:10px;margin-top:20px;">
-      <h3>匯款資訊</h3><p>銀行代碼: ${bankLabel}</p>
-      <p>帳號: <b>${bankAccount}</b></p>
-      <p style="color:red">請於 24 小時內匯款並回傳末五碼</p>
+  const emailHtml = `<!DOCTYPE html>
+<html lang="zh-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#f5f0e8;color:#1f2f1f;">
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Heiti TC','Noto Sans CJK TC','Microsoft JhengHei',Arial,sans-serif;max-width:600px;margin:0 auto;padding:32px 24px;line-height:1.8;">
+    <h1 style="margin:0 0 24px;font-size:24px;color:#1f3527;">${escapeEmailText(storeName)} 訂單確認</h1>
+    <p>我們已收到您的預訂，請核對以下內容。</p>
+    <div style="background:#fffdf8;border:1px solid #d8d7c4;border-radius:12px;padding:20px;">
+      <p>訂單編號：<b>${escapeEmailText(data.orderId)}</b></p>
+      <p>金額：<b style="color:#795b23;font-size:20px;">NT$ ${escapeEmailText(data.totalPrice)}</b></p>
+      <h2 style="font-size:16px;">商品明細</h2>
+      <pre style="font-family:inherit;white-space:pre-wrap;font-size:14px;">${escapeEmailText(itemsList)}</pre>
+      <p>取貨／配送時間：<b>${escapeEmailText(data.pickupTime)}</b></p>
+      ${data.deliveryMethod === 'delivery' ? `<p>配送地址：${escapeEmailText(data.deliveryAddress)}</p>` : '<p>取貨方式：門市自取</p>'}
     </div>
-    <div style="text-align:center;margin-top:30px;padding-top:20px;border-top:1px dashed #ccc;">
-      <p>想隨時查詢訂單狀態？</p>
-      <a href="https://shop.kiwimu.com/auth/login"
-         style="background-color:#d4a574;color:black;padding:10px 20px;text-decoration:none;border-radius:5px;font-weight:bold;display:inline-block;">
-         啟用會員 / 查詢訂單
-      </a>
-    </div>`;
+    <div style="background:#fffdf8;border:1px solid #d8d7c4;border-radius:12px;padding:20px;margin-top:20px;">
+      <h2 style="margin-top:0;font-size:16px;">匯款資訊</h2>
+      <p>銀行代碼：${escapeEmailText(bankLabel)}</p>
+      <p>帳號：<b>${escapeEmailText(bankAccount)}</b></p>
+      <p style="color:#5f6856;">請依訂單畫面的付款資訊完成匯款，並透過 LINE 提供訂單編號與帳號後五碼供我們核對。付款狀態不明時，請先確認原訂單，避免重複付款。</p>
+    </div>
+    <div style="margin-top:24px;">
+      <a href="https://shop.kiwimu.com/account" style="background:#1f3527;color:#f5f0e8;padding:14px 20px;text-decoration:none;border-radius:12px;font-weight:600;display:inline-block;">前往會員中心</a>
+      <p style="font-size:14px;color:#5f6856;">有訂單或取貨問題，請透過 <a href="https://line.me/R/ti/p/@931cxefd" style="color:#1f3527;">LINE 官方帳號</a> 聯繫我們。</p>
+    </div>
+    <p style="font-size:12px;color:#5f6856;border-top:1px solid #d8d7c4;padding-top:16px;margin-top:32px;">月島甜點 · shop.kiwimu.com</p>
+  </div>
+</body></html>`;
   // 統一走 lib/email/resend.ts 的 sendEmail（檢查 { error }、缺 RESEND_FROM_EMAIL 不寄、不 throw）
   const sent = await sendEmail(data.to, `【${storeName}】訂單確認 - ${data.orderId}`, emailHtml);
   if (sent) console.log('Email 發送成功');
@@ -136,7 +157,7 @@ export async function notifyNewOrder(data: {
   pickupTime: string; items: OrderItem[]; promoCode?: string; discountAmount?: number;
   originalPrice?: number; paymentDate?: string; deliveryMethod?: 'pickup' | 'delivery';
   deliveryAddress?: string; deliveryFee?: number; deliveryNotes?: string;
-  orderSource?: string; utmSource?: string;
+  orderSource?: string; utmSource?: string; mbtiType?: string;
 }): Promise<boolean> {
   // 通知開關：店家可在後台關閉新訂單 Discord 通知（預設開，行為不變）
   const ns = await getNotificationSettings();
@@ -145,23 +166,27 @@ export async function notifyNewOrder(data: {
     return false;
   }
   const isDelivery = data.deliveryMethod === 'delivery';
-  const sourceMap: Record<string, string> = { map: '月島地圖 🗺️', passport: '甜點護照 🎫', gacha: '扭蛋 🎰', direct: '直接訪問' };
+  const sourceMap: Record<string, string> = { map: '月島地圖 🗺️', passport: '甜點護照 🎫', gacha: '扭蛋 🎰', mbti: '人格測驗 MBTI', direct: '直接訪問' };
   const sourceLabel = data.orderSource ? (sourceMap[data.orderSource] || data.orderSource) : '直接訪問';
+  const mbtiType = typeof data.mbtiType === 'string' && MBTI_PATTERN.test(data.mbtiType) ? data.mbtiType : null;
+  // Discord field 上限 1024 字；長備註或商品清單不能讓整則通知被拒絕。
+  const fieldText = (value: string, limit = 1024) => value.length > limit ? `${value.slice(0, limit - 1)}…` : value || '無';
   const embed = {
     title: '🔔 新訂單通知 (New Order)',
-    description: `訂單編號: **${data.orderId}**\n來源：${sourceLabel}`,
+    description: fieldText(`訂單編號: **${data.orderId}**\n來源：${sourceLabel}`, 256),
     color: 0xd4a574,
     fields: [
-      { name: '👤 客戶資訊', value: `${data.customerName}\n${data.phone}`, inline: true },
-      { name: '💰 訂單金額', value: `$${data.totalPrice} ${data.promoCode ? `(已折抵 $${data.discountAmount})` : ''}`, inline: true },
+      { name: '👤 客戶資訊', value: fieldText(`${data.customerName}\n${data.phone}`), inline: true },
+      { name: '💰 訂單金額', value: fieldText(`$${data.totalPrice} ${data.promoCode ? `(已折抵 $${data.discountAmount})` : ''}`), inline: true },
+      ...(mbtiType ? [{ name: '🧭 MBTI 型別', value: mbtiType, inline: true }] : []),
       { name: '\u200b', value: '\u200b', inline: false },
-      { name: isDelivery ? '🚚 配送資訊' : '🏪 自取資訊', value: isDelivery ? `地址: ${data.deliveryAddress}\n備註: ${data.deliveryNotes || '無'}` : '門市自取', inline: true },
-      { name: '📅 時間', value: data.pickupTime, inline: true },
+      { name: isDelivery ? '🚚 配送資訊' : '🏪 自取資訊', value: fieldText(isDelivery ? `地址: ${data.deliveryAddress}\n備註: ${data.deliveryNotes || '無'}` : '門市自取'), inline: true },
+      { name: '📅 時間', value: fieldText(data.pickupTime), inline: true },
       { name: '\u200b', value: '\u200b', inline: false },
-      { name: '訂購商品', value: data.items.map((i) => `• ${i.name} x${i.quantity}`).join('\n') },
+      { name: '訂購商品', value: fieldText(data.items.map(formatDiscordItemLine).join('\n')) },
     ],
     timestamp: new Date().toISOString(),
-    footer: { text: `Moon Moon Dessert | ${data.utmSource || 'shop.kiwimu.com'}` },
+    footer: { text: fieldText(`Moon Moon Dessert | ${data.utmSource || 'shop.kiwimu.com'}`, 128) },
   };
   return sendDiscordNotify('老闆，有新訂單來囉！🎉', embed);
 }
@@ -273,10 +298,13 @@ export async function sendOrderStatusNotification(data: {
 
     if (tpl) {
       subject = tpl.subject;
-      html = tpl.html_content
-        .replace(/\{customer_name\}/g, data.customerName)
-        .replace(/\{order_id\}/g, data.orderId)
-        .replace(/\{pickup_time\}/g, data.pickupTime ?? '');
+      const fields: Record<string, string> = {
+        customer_name: data.customerName ?? '',
+        order_id: data.orderId ?? '',
+        pickup_time: data.pickupTime ?? '',
+      };
+      // Keep merchant markup; a single callback pass preserves literal $& and field-like text.
+      html = renderEmailTextTemplate(tpl.html_content, fields);
     } else if (data.newStatus === 'ready') {
       ({ subject, html } = orderReadyTemplate({
         customerName: data.customerName,
@@ -336,11 +364,11 @@ export async function sendPickupReminderEmail(_data: unknown): Promise<boolean> 
 
 export async function sendPickupReminderLineNotify(data: {
   orderId: string; customerName: string; phone?: string; pickupTime: string;
-  items: { name: string; quantity: number }[]; deliveryMethod?: string;
+  items: { name: string; quantity: number; variant_name?: string }[]; deliveryMethod?: string;
 }): Promise<boolean> {
   const ns = await getNotificationSettings();
   if (!ns.pickup_reminder.discord) return false;
-  const itemsList = (data.items || []).map((i) => `• ${i.name} x${i.quantity}`).join('\n');
+  const itemsList = (data.items || []).map(formatDiscordItemLine).join('\n');
   const message = `📦 明日取貨提醒\n訂單: ${data.orderId}\n客戶: ${data.customerName}\n電話: ${data.phone || '-'}\n時間: ${data.pickupTime}\n\n${itemsList}`;
   return sendDiscordNotify(message);
 }

@@ -38,7 +38,7 @@ export default function MobileCartBar() {
 
   return (
     <div
-      className="fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-moon-border bg-moon-black/95 backdrop-blur-sm animate-fadeIn"
+      className="shop-mobile-cart fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-moon-border bg-moon-black/95 backdrop-blur-xs animate-fadeIn"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="flex items-stretch gap-3 p-3">
@@ -50,12 +50,12 @@ export default function MobileCartBar() {
         >
           <div className="relative shrink-0">
             <ShoppingBag size={22} className="text-moon-accent" />
-            <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-moon-accent text-[10px] font-bold text-moon-black">
+            <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-moon-accent text-xs font-bold text-moon-black">
               {totalItems}
             </span>
           </div>
           <div className="leading-tight">
-            <p className="text-[10px] tracking-widest text-moon-muted">小計</p>
+            <p className="text-xs tracking-widest text-moon-muted">小計</p>
             <p className="text-sm font-light text-moon-accent">${finalPrice}</p>
           </div>
         </button>
@@ -76,7 +76,7 @@ export default function MobileCartBar() {
               })),
             });
           }}
-          className="flex-1 flex items-center justify-center bg-moon-accent text-moon-black text-sm tracking-widest font-medium hover:bg-moon-text transition-colors"
+          className="flex-1 flex items-center justify-center shop-cta text-sm tracking-widest font-medium transition-colors"
         >
           前往結帳
         </Link>

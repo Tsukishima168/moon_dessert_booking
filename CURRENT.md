@@ -1,4 +1,61 @@
+# Shop current work
+
+## 2026-10-15｜風格升級 Phase B（Worker S）｜本機完成，未 push／未部署
+
+- 同一分支 `claude/style-upgrade-20261014`。**安裝共用 rail kit**：`components/KiwimuUniverseRail.tsx`、`styles/kiwimu-universe.css` 與 kit byte-identical（`verify-rail.mjs --scan` PASS）；`Navbar.tsx` 掛載改傳 `onTrack`（接 `trackShopEvent`，送 `universe_nav_click` 12 欄）與 `getLoginStatus`（`readSupabaseLoginStatus(supabase)`，不用 `getResolvedUser`）。站點覆寫放 `app/globals.css`：`--ku-nav-z: 35`、桌機導覽列 top 偏移。kit 不再 `@import` 字體，shop 的 Noto Sans TC 由 layout `<link>` 載一次（補上 300 字重，`brand-display` 回到 300）。
+- **主行動修訂（Phase A 修正）**：深色面柔金、淺色面深綠實心配奶油字（淺色主題與首頁固定奶油區 `.shop-home` 的清單按鈕改回深綠）；Hero「選購甜點」維持柔金。
+- 事件文件：`docs/DESIGN_NOTES.md` 2026-10-15 一節。shop 沒有獨立的 GA4 事件參考文件，`EVENTS.md` 是內部 EventBus 字典，與 GA4 無關，故未動。
+- 驗證與數字：`sites/.worktrees/style-20261014-qa/shop/results.json` 的 `phaseB`，索引在同目錄 `DELIVERY.md`。
+- 審查修正（2026-10-15）：帳號頁「開始訂購」觸控高度 ≥44px（`min-h-11`）；reduced-motion 全域規則對 `.animate-spin` 加例外（reduce 下仍持續旋轉、放慢到 1.5s 一圈，其他動效維持 0.01ms），避免載入轉圈停成缺口圓。`test:promotions:db` 本機要加 `LC_ALL=en_US.UTF-8` 才起得來，已跑過通過。
+- 已知限制：`login_status` 只在掛載時讀一次；`test:promotions:db` 本機仍起不來（CI 為準）；shop 沒有針對 rail 原始碼的測試，因此沒有測試需要替換。
+
+## 2026-10-14｜風格升級 Phase A（Worker S）｜本機完成，未 push／未部署
+
+- 分支 `claude/style-upgrade-20261014`（base `97b5f13`＝origin/main），worktree `sites/.worktrees/style-20261014-shop-kiwimu-com`。只改樣式／className，結帳、付款、LINE Pay、訂單、後台邏輯與 PR26 都沒碰；共用 rail 檔（`styles/kiwimu-universe.css`、`components/KiwimuUniverseRail.tsx`）與 Navbar 掛 rail 那一行未動（Phase B 才整合 rail kit）。
+- S1 主行動 `.shop-cta`（Phase A 為深淺主題一律柔金；Phase B 已改為依表面：深色面柔金、淺色面深綠實心）；S2 導覽列深色底 `#243624`＋1px 金色細線；S3 資訊頁中文大標手機字距 0.06em＋balance；S4 字體收成 `--font-sans`（Noto Sans TC 優先、Inter 後備），layout `<head>` 自載 Noto Sans TC 400／500／700；S5 全域 reduced-motion catch-all；S6 帳號頁 sticky 疊在 rail＋導覽列下方；S7 頁籤／`.ProseMirror`／email 編輯器焦點環，另把全域焦點環改柔金（深色面）；S8 公開頁 <12px 的 class 調到 `text-xs`，移除 `globals.css` 的 12px 補丁；S9 文件。
+- 驗證：`tsc --noEmit`、`npm run lint`（0 error／7 既有 warning，皆在後台與 Banner）、`npm run build` 皆通過；本機 `next start -p 5305` ＋假 Supabase fixture 做前後量測，數字與截圖在 `sites/.worktrees/style-20261014-qa/shop/`（`results.json`、`DELIVERY.md`）。
+- 已知限制：Universe rail CSS 仍有 Noto Sans TC／Space Grotesk 的 `@import`（Phase B 移除）；商品頁量測用無圖 fixture；結帳頁只量到送出按鈕色；真人 Safari／LINE、真實結帳未驗。
+- 下一步：Phase B 由調度者給 rail kit 後整合（rail 檔、事件、`@import` 清理）。
+
+## 2026-10-07｜主對話收尾｜本機驗證完成，待獨立簽收與上線核定
+
+- ✅ 主對話補修通知信的HTML文字轉義與單次欄位替換；姓名、地址、商品、原因與銀行設定含`<`、`&`、引號、`$&`、`$1`及欄位樣式文字時仍作純文字，保留商家HTML／主旨／顏色與通知選擇。`lib/email/html.ts:1`、`lib/notifications.ts:284`。
+- ✅ 自取門牌補齊為本原街一段97巷168號；營業與取貨時段仍分開。六份資訊頁及商品顯示均已本機CUA檢查四種寬度；淺色rail鍵盤焦點維持既有lime。
+- ✅ 最終build、順序typecheck、lint通過（0error／11既有warning）；通知轉義／商家模板／Email-only選擇皆mock，未實際寄送。
+- ⚠️ 原獨立審查為REQUEST CHANGES；P2已由主對話修復並重跑reviewer設計探針。審查員額度受限，最終patch尚未獨立簽收，不得把primary PASS寫成APPROVE。Shop PR26與canonical工作區未改。
+- 📌 最終交付索引與hash：/Users/pensoair/.codex/visualizations/2026/10/07/kiwimu-public-copy-repair/shop/final-manifest.json；原作者證據保留為歷史，新的final-manifest才是送審版本。未部署；合併上線需Penso同意。
+
+
+## Snapshot · 2026-10-07 · 公開文字與深綠細節修復（本機待審）
+
+Status: `codex/shop-public-copy-repair-20261007，基於 origin/main f08753e；本輪未提交／push／合併／部署`
+
+- 正式深綠基線PR #27–29已部署；下方本機／未上線描述是歷史快照，不代表本輪修復已上線。PR #26仍獨立、未合併，canonical `feat/linepay-branch-name / 49ecd0a`保留。
+- 對外refund／terms／privacy／shipping／faq／location移除內部占位文案；以現行功能與LINE確認需求說明，不編造取消／退款／保存／配送承諾，不排除消費者七日解除權。
+- 核定營業來源：Tsuki-SSOT `06_行銷企劃/LINE官方帳號_漏斗與設定_2026-10-02.md:44–46`：週一公休、週二至五13–18、週六日11–18。可見頁與JSON-LD同步；預訂取貨另依結帳／訂單安排，scheduler及DB未變更。
+- 政策草稿實際位於Penso-SSOT Shop專案根目錄 `政策草稿_2026-10-06.md`，非`_HANDOFF/`；仍待核定，非本輪定稿依據。完整法遵所需營業人資料、保存期限、取消退款條件及配送範圍仍待店方決定。
+- 修復Shop淺色focus／優惠碼與狀態對比、12px商品徽章；通知fallback及新banner預設對齊森林綠／紙白；保留DB自訂顏色／模板與通知流程。
+- 公開API錯誤客戶化，保留授權、驗證、HTTP狀態及付款gate；不執行下單、付款、登入、發信、Discord、點數或DB操作。
+- 商品分類顯示沿用既有中文名稱，分類ID／API／篩選保留；移除缺說明／缺照片的內部準備中文字。
+- 作者機械驗證：build、lint（0 error／11既有warning）、既有Resend／logout／entry_from回歸通過；48項mock涵蓋通知選擇、自訂DB模板、配送資料、公開API錯誤隱去與HTTP/auth/payment守衛。11頁本機HTTP200且rendered-text／meta／JSON-LD無內部占位字串。沒有真實發信／DB寫入。
+- 驗證與完整交付索引：`/Users/pensoair/.codex/visualizations/2026/10/07/kiwimu-public-copy-repair/shop/delivery-index.md`。作者機械驗證與父對話獨立審查／CUA分開記錄；真人Safari／LINE及實際通知尚未簽收。
+
 # CURRENT.md — shop.kiwimu.com
+
+## Snapshot · 2026-10-06
+
+- 上線後配色細節統一（獨立比對差異表 S1–S4）：淺色主題 token 由舊綠改為規格（底 #F5F0E8、字／主色 #1F2F1F、muted #5F6856、邊框 #D8D7C4、ring #304F2F）；淺色主題焦點框與商品成功字改 #304F2F（深綠 Hero 內維持金色、後台 `.admin-shell` 維持原樣）；加入購物車／前往結帳／行動購物車／結帳送出圓角改 12px；三步驟數字字體由 Georgia 改 Noto Sans TC。只改 `app/globals.css`；tsc／lint 0 error／build 通過；本機淺色主題實測商品頁主按鈕深綠底＋圓角 12px。未做：Email 範本與預設 banner 舊色（另案）。
+
+Status: `月島深綠視覺改版已上線（PR #27 squash merge 3107323，production Ready）`
+
+- 上線驗證（2026-10-06）：Vercel preview 與 production 皆 Ready；production `shop.kiwimu.com` theme-color 已為 `#1F2F1F`；首頁、checkout、商品頁、faq／shipping／refund／location／terms／privacy、menu API、robots、sitemap 全 200，未知商品 404，空 payload 打 `/api/order` 回 400（未建單）；瀏覽器桌機＋390px 無 console error、無水平溢出。
+- 下一步：gacha／passport 同系列改版仍只在本機，要上線需各自 push／PR；PR #26（LINE Pay 分店名稱）Penso 決定先不合，等 internal_test 真人小額單時一起簽收。實機 Safari／LINE 內建瀏覽器尚未看過。
+
+- 分支 `codex/shop-green-20261006`（base `e22d034`＝main）：`bc720d5` 導入月島深綠選購介面與手機細節、`8a736f5` 對齊奶油白森林綠與商品閱讀層級。13 檔，純樣式／排版，付款、auth、cart 狀態、歸因、菜單 API 無邏輯變更。規格見 `docs/DESIGN_NOTES.md`。
+- Codex 已做：作者 UI QA（320/390/768/1280）＋兩輪獨立審查 APPROVE（3 MEDIUM＋1 LOW、2 MEDIUM 對比問題皆已修）；證據在 `/private/tmp/kiwimu-shop-green-20261006/qa/`、`/private/tmp/kiwimu-shop-style-match-20261006/qa/`（tmp，重開機會消失）。
+- Claude 接手重驗（2026-10-06）：tsc exit 0；lint 0 error／11 既有 warning；production build exit 0；本機 `next start` 實跑首頁、加入購物車（$549、免運進度條）、`/checkout`（僅未登入 401）、商品頁、未知商品 404、390px 無水平溢出。未建單、未付款、未登入、未寄信；測試購物車已清。
+- 同系列 gacha（`codex/gacha-map-green-20261006`）、passport（`codex/passport-green-simplify-20261006`）也都只在本機，未 push。
+- 另一條：PR #26（LINE Pay 帶分店名稱）Vercel 綠、可合併，與本分支無檔案衝突。
 
 ## Snapshot · 2026-10-03
 

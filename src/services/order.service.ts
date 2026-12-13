@@ -1,8 +1,11 @@
 import { randomBytes } from 'crypto'
+import { isOrderablePrice, isStoreOnlyCategory } from '@/lib/orderable'
+import { isPickupOnlyItem } from '@/lib/delivery-type'
 import { createAdminClient } from '@/lib/supabase-admin'
 import type { OrderItem, PromoCodeValidation } from '@/lib/supabase'
 import { insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
+import { after } from 'next/server'
 import { isSeasonallyDisabledMenuItemName } from '@/src/lib/seasonal-menu'
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
 import {
@@ -13,6 +16,7 @@ import {
 } from '@/src/lib/menu-availability'
 import { getDeliverySettings, getOrderRules, getBusinessHours } from '@/src/services/settings.service'
 import { sanitizeOrderAttribution, clampAttributionField } from '@/src/lib/attribution'
+import { validateCheckoutPromo, reserveCheckoutPromo, releaseCheckoutPromo, PromotionUnavailableError } from '@/src/services/promo-checkout.service'
 
 export interface CreateOrderInput {
   customer_name: string
@@ -53,10 +57,25 @@ export class OrderValidationError extends Error {
   }
 }
 
+/**
+ * insertOrder 已被呼叫之後發生的錯誤：DB 可能已提交訂單、只是回應失敗或後續處理拋錯，
+ * 無法確定「訂單沒成立」。route 必須提醒顧客先確認訂單狀態，避免重複下單。
+ * 原始錯誤保留在 cause，供 route 的 console.error 追查。
+ * （寫入「之前」的失敗用一般 Error / OrderValidationError，代表訂單一定沒成立。）
+ */
+export class OrderPersistenceUncertainError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options)
+    this.name = 'OrderPersistenceUncertainError'
+  }
+}
+
 interface MenuItemRow {
   id: string
   name: string
   is_available: boolean | null
+  category_id?: string | null
+  delivery_type?: string | null
 }
 
 interface MenuVariantRow {
@@ -69,23 +88,11 @@ interface MenuVariantRow {
 interface CanonicalOrderItem extends OrderItem {
   menu_item_id: string
   variant_id: string
+  pickup_only: boolean
 }
 
 interface PromoCodeUsageReservation {
   id: string
-  previousUsedCount: number
-}
-
-interface PromoCodeUsageRow {
-  id: string
-  used_count: number | null
-  max_uses: number | null
-  is_active: boolean | null
-  valid_from: string | null
-  valid_until: string | null
-  discount_type: 'percentage' | 'fixed' | null
-  discount_value: number | null
-  min_order_amount: number | null
 }
 
 interface ReservationValidationRow {
@@ -147,7 +154,7 @@ async function recalculateOrderPricing(items: OrderItem[]) {
 
   const { data: menuItems, error: menuItemsError } = await adminClient
     .from('menu_items')
-    .select('id, name, is_available')
+    .select('id, name, is_available, category_id, delivery_type')
 
   if (menuItemsError) {
     console.error('[recalculateOrderPricing] 無法讀取 menu_items，拒絕建立訂單:', menuItemsError.message)
@@ -211,9 +218,18 @@ async function recalculateOrderPricing(items: OrderItem[]) {
       throw new OrderValidationError(`商品「${matchedMenuItem.name}」目前不可訂購，請重新整理菜單`)
     }
 
+    // 飲品一律門市供應（現做、冷熱當場決定），即使有價格也不開放線上訂購。
+    if (isStoreOnlyCategory(matchedMenuItem.category_id)) {
+      throw new OrderValidationError(`商品「${matchedMenuItem.name}」為門市供應，請至門市點購`)
+    }
+
     const canonicalPrice = parsePrice(matchedVariant.price)
     if (!Number.isFinite(canonicalPrice) || canonicalPrice < 0) {
       throw new Error(`商品「${matchedMenuItem.name}」價格設定異常`)
+    }
+    // 0 元＝門市展示／門市限定，不開放線上訂購（不得以 $0 成立訂單）。
+    if (!isOrderablePrice(canonicalPrice)) {
+      throw new OrderValidationError(`商品「${matchedMenuItem.name}」為門市限定，無法線上訂購`)
     }
 
     return {
@@ -224,6 +240,7 @@ async function recalculateOrderPricing(items: OrderItem[]) {
       price: canonicalPrice,
       menu_item_id: matchedMenuItem.id,
       variant_id: matchedVariant.id,
+      pickup_only: isPickupOnlyItem(matchedMenuItem.delivery_type, matchedMenuItem.category_id),
     }
   })
 
@@ -371,132 +388,18 @@ async function checkMenuItemAvailabilityForOrder(
 /**
  * Server-side 優惠碼驗證（使用 admin client，不依賴瀏覽器 session）
  */
-async function validatePromoCodeServer(
-  code: string,
-  orderAmount: number
-): Promise<PromoCodeValidation> {
-  const adminClient = createAdminClient()
-  const normalizedCode = code.toUpperCase().trim()
-
-  const { data: promoCode, error } = await adminClient
-    .from('promo_codes')
-    .select('id, discount_type, discount_value, min_order_amount, used_count, max_uses, valid_from, valid_until, is_active')
-    .eq('code', normalizedCode)
-    .eq('is_active', true)
-    .single()
-
-  if (error || !promoCode) {
-    return { valid: false, discount_amount: 0, final_amount: orderAmount, message: '找不到此優惠碼' }
-  }
-
-  const row = promoCode as PromoCodeUsageRow
-  const now = new Date()
-  if (row.valid_from && now < new Date(row.valid_from)) {
-    return { valid: false, discount_amount: 0, final_amount: orderAmount, message: '此優惠碼尚未生效' }
-  }
-  if (row.valid_until && now > new Date(row.valid_until)) {
-    return { valid: false, discount_amount: 0, final_amount: orderAmount, message: '此優惠碼已過期' }
-  }
-  const maxUses = row.max_uses === null ? null : Number(row.max_uses)
-  const usedCount = Number(row.used_count ?? 0)
-  if (maxUses !== null && usedCount >= maxUses) {
-    return { valid: false, discount_amount: 0, final_amount: orderAmount, message: '此優惠碼已達使用上限' }
-  }
-  if (row.min_order_amount && orderAmount < row.min_order_amount) {
-    return { valid: false, discount_amount: 0, final_amount: orderAmount, message: `訂單未達最低消費 $${row.min_order_amount}` }
-  }
-
-  let discountAmount = 0
-  if (row.discount_type === 'percentage') {
-    discountAmount = Math.round((orderAmount * (row.discount_value ?? 0)) / 100)
-  } else {
-    discountAmount = row.discount_value ?? 0
-  }
-  discountAmount = Math.min(discountAmount, orderAmount)
-
-  return {
-    valid: true,
-    discount_amount: discountAmount,
-    final_amount: orderAmount - discountAmount,
-    message: '優惠碼套用成功',
+async function validatePromoCodeServer(code: string, amount: number, userId: string | null = null): Promise<PromoCodeValidation> {
+  return validateCheckoutPromo(code, amount, userId)
+}
+async function reservePromoCodeUsage(code: string, amount: number, userId: string | null, orderId: string, discount: number): Promise<PromoCodeUsageReservation> {
+  try { return await reserveCheckoutPromo(code, amount, userId, orderId, discount) }
+  catch (error) {
+    if (error instanceof PromotionUnavailableError) throw error
+    throw new OrderValidationError(error instanceof Error ? error.message : '優惠碼暫時無法使用。')
   }
 }
-
-async function reservePromoCodeUsage(
-  code: string
-): Promise<PromoCodeUsageReservation> {
-  const adminClient = createAdminClient()
-  const normalizedCode = code.toUpperCase().trim()
-
-  const { data: promoCode, error: promoCodeError } = await adminClient
-    .from('promo_codes')
-    .select('id, used_count, max_uses, is_active, valid_from, valid_until')
-    .eq('code', normalizedCode)
-    .eq('is_active', true)
-    .single()
-
-  if (promoCodeError || !promoCode) {
-    throw new OrderValidationError('找不到此優惠碼')
-  }
-
-  const promoCodeRow = promoCode as PromoCodeUsageRow
-  const previousUsedCount = Number(promoCodeRow.used_count ?? 0)
-  const maxUses =
-    promoCodeRow.max_uses === null ? null : Number(promoCodeRow.max_uses)
-
-  if (maxUses !== null && previousUsedCount >= maxUses) {
-    throw new OrderValidationError('此優惠碼已達使用上限')
-  }
-
-  const now = new Date()
-  const validFrom = promoCodeRow.valid_from
-    ? new Date(promoCodeRow.valid_from)
-    : null
-  const validUntil = promoCodeRow.valid_until
-    ? new Date(promoCodeRow.valid_until)
-    : null
-
-  if (validFrom && now < validFrom) {
-    throw new OrderValidationError('此優惠碼尚未生效')
-  }
-
-  if (validUntil && now > validUntil) {
-    throw new OrderValidationError('此優惠碼已過期')
-  }
-
-  let updateQuery = adminClient
-    .from('promo_codes')
-    .update({ used_count: previousUsedCount + 1 })
-    .eq('id', promoCodeRow.id)
-    .eq('used_count', previousUsedCount)
-
-  if (maxUses !== null) {
-    updateQuery = updateQuery.lt('used_count', maxUses)
-  }
-
-  const { data: updatedPromoCode, error: updateError } = await updateQuery
-    .select('id')
-    .maybeSingle()
-
-  if (updateError || !updatedPromoCode) {
-    throw new OrderValidationError('此優惠碼已達使用上限，請重新嘗試')
-  }
-
-  return { id: promoCodeRow.id, previousUsedCount }
-}
-
-async function rollbackPromoCodeUsage(
-  reservation: PromoCodeUsageReservation
-): Promise<void> {
-  const adminClient = createAdminClient()
-  const { error } = await adminClient
-    .from('promo_codes')
-    .update({ used_count: reservation.previousUsedCount })
-    .eq('id', reservation.id)
-
-  if (error) {
-    console.error('優惠碼使用次數回滾失敗:', error)
-  }
+async function rollbackPromoCodeUsage(reservation: PromoCodeUsageReservation): Promise<void> {
+  if (!(await releaseCheckoutPromo(reservation.id))) console.error('優惠名額尚未確認釋放，保留紀錄等待核對')
 }
 
 /**
@@ -511,7 +414,7 @@ export async function createOrder(
   authUserId: string | null
 ): Promise<CreateOrderResult> {
   if (input.user_id && input.user_id !== authUserId) {
-    throw new OrderValidationError('user_id 無效')
+    throw new OrderValidationError('登入資訊無法確認，請重新登入後再試。')
   }
 
   // 手機格式驗證（接受 +886、09XX 等台灣常見格式）
@@ -540,6 +443,12 @@ export async function createOrder(
   if (normalizedDeliveryMethod === 'delivery' && !deliverySettings.delivery_available) {
     throw new OrderValidationError('目前未開放宅配')
   }
+  if (normalizedDeliveryMethod === 'delivery') {
+    const pickupOnlyItem = canonicalItems.find((item) => item.pickup_only)
+    if (pickupOnlyItem) {
+      throw new OrderValidationError(`商品「${pickupOnlyItem.name}」僅限門市自取，請改選門市自取或移除該商品`)
+    }
+  }
 
   await validateOrderAvailability(
     input.pickup_time,
@@ -560,18 +469,17 @@ export async function createOrder(
   let promoUsageReservation: PromoCodeUsageReservation | null = null
 
   if (input.promo_code) {
-    const promoValidation = await validatePromoCodeServer(input.promo_code, subtotal)
+    const promoValidation = await validatePromoCodeServer(input.promo_code, subtotal, authUserId)
     if (!promoValidation.valid) {
       throw new OrderValidationError(promoValidation.message)
     }
     promoCode = input.promo_code.toUpperCase().trim()
     discountAmount = promoValidation.discount_amount
     finalPrice = promoValidation.final_amount + deliveryFee
-    promoUsageReservation = await reservePromoCodeUsage(promoCode)
   }
 
   const originalPrice = subtotal
-  const storedItems = canonicalItems.map(({ menu_item_id, variant_id, ...item }) => item)
+  const storedItems = canonicalItems.map(({ menu_item_id, variant_id, pickup_only, ...item }) => item)
 
   const orderId = `ORD-${randomBytes(8).toString('hex').toUpperCase()}`
 
@@ -601,7 +509,7 @@ export async function createOrder(
     final_price: finalPrice,
     discount_amount: discountAmount,
     promo_code: promoCode,
-    payment_date: input.payment_date ?? null,
+    payment_date: null,
     linepay_transaction_id: null,
     delivery_method: normalizedDeliveryMethod,
     delivery_address: input.delivery_address ?? null,
@@ -620,42 +528,62 @@ export async function createOrder(
     status: 'pending',
   } as const
 
+  // ── 寫入邊界：從 insertOrder 被呼叫起，任何失敗都不能斷言「訂單沒成立」 ──
+  // RPC 可能已提交、只是回應失敗；唯一能確定「沒寫入」的是 P0001（函式內 raise exception，交易已回滾）。
   let createdOrder: Awaited<ReturnType<typeof insertOrder>>
+  if (promoCode) promoUsageReservation = await reservePromoCodeUsage(promoCode, subtotal, authUserId, orderId, discountAmount)
   try {
     createdOrder = await insertOrder(orderData)
   } catch (error) {
-    if (promoUsageReservation) {
-      await rollbackPromoCodeUsage(promoUsageReservation)
+    const definitelyRolledBack = !!error && typeof error === 'object' &&
+      'code' in error && error.code === 'P0001'
+    if (promoUsageReservation && definitelyRolledBack) {
+      // 回滾本身不得蓋掉原始錯誤的分類（否則寫入結果不明會被誤報成「尚未成立」）
+      try {
+        await rollbackPromoCodeUsage(promoUsageReservation)
+      } catch (rollbackError) {
+        console.error('優惠碼使用次數回滾失敗:', rollbackError)
+      }
     }
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'P0001'
-    ) {
+    if (definitelyRolledBack) {
       throw new OrderValidationError(
-        error instanceof Error ? error.message : '當日已達產能上限，請選擇其他日期'
+        '當日已無可預訂名額，請選擇其他日期。'
       )
     }
-    throw error
+    throw new OrderPersistenceUncertainError('訂單寫入結果不明', { cause: error })
   }
 
-  console.log(`成功建立訂單: ${createdOrder.order_id}`)
+  try {
+    console.log(`成功建立訂單: ${createdOrder.order_id}`)
 
-  // Phase 2: emit("order.created") event bus
-  // 所有後續副作用（加點、通知、integration）都由 event handlers 處理
-  // 此處改為 fire-and-forget emit，不阻塞回應
-  EventBus.emit('order.created', {
-    order: createdOrder,
-    metadata: {
-      createdAt: new Date().toISOString(),
-      source: createdOrder.source_from ?? 'shop',
-    },
-  }).catch((error) => {
-    console.error('事件發送錯誤（不影響訂單）:', error)
-  })
+    // Phase 2: emit("order.created") event bus
+    // 所有後續副作用（加點、通知、integration）都由 event handlers 處理
+    // after 由 Next.js 延長請求生命週期，避免回應後 serverless 中止通知。
+    // 沒有 after context 的呼叫端改為等待；通知失敗不改變已成立的訂單。
+    const dispatch = async () => {
+      try {
+        await EventBus.emit('order.created', {
+          order: createdOrder,
+          metadata: {
+            createdAt: new Date().toISOString(),
+            source: createdOrder.source_from ?? 'shop',
+          },
+        })
+      } catch (error) {
+        console.error('事件發送錯誤（不影響訂單）:', error)
+      }
+    }
+    try {
+      after(dispatch)
+    } catch {
+      await dispatch()
+    }
 
-  return { orderId: createdOrder.order_id, finalPrice }
+    return { orderId: createdOrder.order_id, finalPrice }
+  } catch (error) {
+    // 寫入已成功，但回傳前拋錯：訂單其實已成立，同樣不能對顧客說「尚未成立」
+    throw new OrderPersistenceUncertainError('訂單已寫入但後續處理失敗', { cause: error })
+  }
 }
 
 /**
@@ -666,7 +594,8 @@ export async function createOrder(
  */
 export async function applyPromoCode(
   code: string,
-  subtotal: number
+  subtotal: number,
+  userId: string | null = null
 ): Promise<PromoCodeValidation> {
-  return validatePromoCodeServer(code, subtotal)
+  return validatePromoCodeServer(code, subtotal, userId)
 }
