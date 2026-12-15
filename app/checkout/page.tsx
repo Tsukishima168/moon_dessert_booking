@@ -13,6 +13,14 @@ import { readShopAttribution, trackShopEvent, hasPurchaseBeenTracked, markPurcha
 import { getResolvedUser, getServerSessionUser } from '@/lib/client-auth';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
 import liff from '@line/liff';
+import {
+  DAY_BLOCK_LABEL,
+  DAY_BLOCK_MESSAGE,
+  getDayBlock,
+  parseBusinessDayRules,
+  pickupSlotsFor,
+  type BusinessDayRules,
+} from '@/src/lib/business-days';
 
 interface CheckoutFormData {
   customer_name: string;
@@ -41,7 +49,6 @@ interface PendingOrderSnapshot {
 }
 
 const STORE_PICKUP_ADDRESS = '月島甜點店 台南市安南區本原街一段97巷168號';
-const PICKUP_TIME_SLOTS = ['12:00-13:00', '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'] as const;
 const DELIVERY_TIME_SLOTS = ['上午', '下午'] as const;
 const PENDING_ORDER_STORAGE_KEY = 'moonmoon_pending_order';
 const PENDING_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
@@ -124,18 +131,11 @@ function parseMinOrderAmount(raw: unknown): number {
   const o = isRecord(raw) ? raw : {};
   return typeof o.minimum_order_amount === 'number' ? o.minimum_order_amount : 0;
 }
-// closed_days: 0=Sunday...6=Saturday（對齊 settings.service.ts BusinessHours）。
-// 讀不到或格式不對時回退既有寫死值 [1]（週一公休），維持接線前行為不變。
-const DEFAULT_CLOSED_DAYS: number[] = [1];
 const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];
-function parseClosedDays(raw: unknown): number[] {
-  const o = isRecord(raw) ? raw : {};
-  const value = o.closed_days;
-  if (!Array.isArray(value)) return DEFAULT_CLOSED_DAYS;
-  const days = value.filter(
-    (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 6
-  );
-  return days.length > 0 ? days : DEFAULT_CLOSED_DAYS;
+// 後台把某天接單上限設為 0 ＝ 暫停預訂（滿單或特休）。
+function parseLockedDates(raw: unknown): string[] {
+  const special = isRecord(raw) && isRecord(raw.special_dates) ? raw.special_dates : {};
+  return Object.keys(special).filter((date) => special[date] === 0);
 }
 function describeClosedDays(days: number[], suffix: string): string {
   const unique = Array.from(new Set(days)).sort((a, b) => a - b);
@@ -172,7 +172,8 @@ export default function CheckoutPage() {
   const [promoError, setPromoError] = useState('');
   const [promoMessage, setPromoMessage] = useState('');
   const [reservationRules, setReservationRules] = useState<any>(null);
-  const [closedDays, setClosedDays] = useState<number[]>(DEFAULT_CLOSED_DAYS);
+  const [dayRules, setDayRules] = useState<BusinessDayRules>(() => parseBusinessDayRules(null));
+  const [lockedDates, setLockedDates] = useState<string[]>([]);
   const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig | null>(null);
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
   const [minOrderAmount, setMinOrderAmount] = useState(0);
@@ -388,7 +389,8 @@ export default function CheckoutPage() {
           const settings = await response.json();
           const parsedPaymentConfig = parsePaymentConfig(settings.payment_settings);
           setReservationRules(settings.reservation_rules);
-          setClosedDays(parseClosedDays(settings.business_hours));
+          setDayRules(parseBusinessDayRules(settings.business_hours));
+          setLockedDates(parseLockedDates(settings.daily_capacity));
           setDeliveryConfig(parseDeliveryConfig(settings.delivery_settings));
           setPaymentConfig(parsedPaymentConfig);
           setMinOrderAmount(parseMinOrderAmount(settings.order_rules));
@@ -480,11 +482,9 @@ export default function CheckoutPage() {
       d.setDate(d.getDate() + i);
       const dateStr = formatLocalDateKey(d);
       const day = d.getDay();
-      let disabled = false;
-      let reason = '';
-      if (deliveryMethod === 'pickup' && closedDays.includes(day)) { disabled = true; reason = '公休'; }
-      // 宅配另有週日不配送的獨立限制（與門市公休 closed_days 疊加，非 business_hours 設定項目）
-      if (deliveryMethod === 'delivery' && (day === 0 || closedDays.includes(day))) { disabled = true; reason = '不配送'; }
+      const block = getDayBlock(dateStr, deliveryMethod, dayRules);
+      const reason = block ? DAY_BLOCK_LABEL[block] : lockedDates.includes(dateStr) ? '暫停預訂' : '';
+      const disabled = reason !== '';
       const [, mm, dd] = dateStr.split('-');
       dates.push({ date: dateStr, label: `${mm}/${dd}`, dayName: dayNames[day], disabled, reason });
     }
@@ -496,7 +496,14 @@ export default function CheckoutPage() {
         setValue('pickup_date', '');
       }
     }
-  }, [reservationRules, deliveryMethod, closedDays, setValue]);
+  }, [reservationRules, deliveryMethod, dayRules, lockedDates, setValue]);
+
+  // 換到沒有該時段的日期（例：週六選 12:00–13:00 後改平日）→ 清掉時段請客人重選
+  useEffect(() => {
+    if (deliveryMethod === 'pickup' && watchedPickupTime && !pickupSlotsFor(watchedPickupDate).includes(watchedPickupTime)) {
+      setValue('pickup_time', '');
+    }
+  }, [deliveryMethod, watchedPickupDate, watchedPickupTime, setValue]);
 
   const totalPrice = getTotalPrice();
 
@@ -510,8 +517,6 @@ export default function CheckoutPage() {
 
     const validationKey = `${method}:${dateStr}`;
     const requestId = ++validationRequestRef.current;
-    const date = new Date(dateStr);
-    const day = date.getDay();
 
     setIsDateValidationPending(true);
     setDateValidation(null);
@@ -524,12 +529,9 @@ export default function CheckoutPage() {
       setIsDateValidationPending(false);
     };
 
-    // 1. 星期限制
-    if (method === 'pickup') {
-      if (closedDays.includes(day)) { settle({ valid: false, reason: '該日為公休日，請選擇其他取貨日期' }); return; }
-    } else {
-      if (day === 0 || closedDays.includes(day)) { settle({ valid: false, reason: '宅配該日無法到貨，請選擇其他日期' }); return; }
-    }
+    // 1. 營業日限制
+    const block = getDayBlock(dateStr, method, dayRules);
+    if (block) { settle({ valid: false, reason: DAY_BLOCK_MESSAGE[block] }); return; }
 
     // 2. 產能與 API 驗證
     try {
@@ -550,7 +552,7 @@ export default function CheckoutPage() {
       console.error('驗證日期錯誤:', error);
       settle({ valid: false, reason: '目前無法驗證日期容量，請稍後再試' });
     }
-  }, [closedDays]);
+  }, [dayRules]);
 
   useEffect(() => {
     if (watchedPickupDate) {
@@ -1267,8 +1269,8 @@ export default function CheckoutPage() {
                 </label>
                 <p className="text-xs text-moon-muted">
                   {deliveryMethod === 'pickup'
-                    ? describeClosedDays(closedDays, '公休')
-                    : describeClosedDays(Array.from(new Set([...closedDays, 0])), '不配送')} • 需提前 {Math.max(0, Number(reservationRules?.min_advance_days ?? 3))} 天預訂
+                    ? describeClosedDays(dayRules.closed_days, '公休')
+                    : describeClosedDays(Array.from(new Set([...dayRules.closed_days, 0])), '不配送')} • 需提前 {Math.max(0, Number(reservationRules?.min_advance_days ?? 3))} 天預訂
                 </p>
 
                 {/* 隱藏 input 用於 react-hook-form 驗證 */}
@@ -1301,6 +1303,7 @@ export default function CheckoutPage() {
                     >
                       <span className="text-xs opacity-70">{dayName}</span>
                       <span className="font-light">{label}</span>
+                      {disabled && <span className="text-[10px]">{reason}</span>}
                     </button>
                   ))}
                 </div>
@@ -1312,7 +1315,7 @@ export default function CheckoutPage() {
                 <div>
                     <label className="text-xs text-moon-muted block mb-1">{deliveryMethod === 'pickup' ? '取貨時段' : '到貨時段'} <span className="text-moon-accent">*</span></label>
                     <div className={`grid gap-2 ${deliveryMethod === 'pickup' ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                      {(deliveryMethod === 'pickup' ? PICKUP_TIME_SLOTS : DELIVERY_TIME_SLOTS).map(slot => (
+                      {(deliveryMethod === 'pickup' ? pickupSlotsFor(watchedPickupDate) : DELIVERY_TIME_SLOTS).map(slot => (
                         <button
                           key={slot}
                           type="button"

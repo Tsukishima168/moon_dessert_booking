@@ -248,7 +248,7 @@ const serviceStubs = {
   '@/src/services/settings.service': {
     getDeliverySettings: async () => ({ pickup_available: true, delivery_available: true, delivery_fee: 150, free_delivery_threshold: 2000 }),
     getOrderRules: async () => ({ minimum_order_amount: 0 }),
-    getBusinessHours: async () => ({ closed_days: [], special_closures: [] }),
+    getBusinessHours: async () => ({ closed_days: [], special_closures: [], special_openings: [] }),
   },
 };
 const service = load('src/services/order.service.ts', serviceStubs);
@@ -266,6 +266,40 @@ insertMode = 'success';
 assert.equal((await service.createOrder(orderInput, 'fixture-owner')).finalPrice, 89);
 assert.equal(released, 1);
 assert.equal(persisted.user_id, 'fixture-owner');
+
+// 營業日規則：加休 ＞ 特別開店日（僅自取） ＞ 每週公休。2027-02-01、02-08、02-15 都是週一。
+const days = load('src/lib/business-days.ts');
+const dayRules = days.parseBusinessDayRules({ closed_days: [1], special_closures: ['2027-01-21', '2027-02-22'], special_openings: ['2027-02-08', '2027-02-22'] });
+assert.equal(days.getDayBlock('2027-02-08', 'pickup', dayRules), null);
+assert.equal(days.getDayBlock('2027-02-08', 'delivery', dayRules), 'no_delivery');
+for (const monday of ['2027-02-01', '2027-02-15']) assert.equal(days.getDayBlock(monday, 'pickup', dayRules), 'closed_weekday');
+assert.equal(days.getDayBlock('2027-02-22', 'pickup', dayRules), 'special_closure'); // 同一天兩邊都有 → 休
+assert.equal(days.getDayBlock('2027-01-21', 'pickup', dayRules), 'special_closure');
+assert.equal(days.getDayBlock('2027-01-21', 'delivery', dayRules), 'special_closure');
+assert.equal(days.getDayBlock('2027-02-07', 'pickup', dayRules), null);
+assert.equal(days.getDayBlock('2027-02-07', 'delivery', dayRules), 'no_delivery'); // 週日宅配
+assert.deepEqual([...days.parseBusinessDayRules(null).closed_days], [1]);
+assert.deepEqual([...days.parseBusinessDayRules({ closed_days: [] }).closed_days], []);
+assert.equal(days.pickupSlotsFor('2027-02-08').includes('12:00-13:00'), false); // 平日 13:00 開門
+assert.equal(days.pickupSlotsFor('2027-02-06').includes('12:00-13:00'), true);
+const dateInput = days.parseDateListInput('2027-02-08， 2027-2-9、2027-02-31 2027-02-08');
+assert.deepEqual([...dateInput.dates], ['2027-02-08']);
+assert.deepEqual([...dateInput.invalid], ['2027-2-9', '2027-02-31']);
+// 後台載入後整包寫回，特別開店日不可遺失。
+const settingsService = load('src/services/settings.service.ts', { '@/src/repositories/settings.repository': {
+  fetchBusinessSettings: async () => ({ business_hours: { closed_days: [1], special_closures: ['2027-01-21'], special_openings: ['2027-02-08'] } }),
+} });
+const savedHours = JSON.parse(JSON.stringify(await settingsService.getBusinessHours()));
+assert.deepEqual(savedHours.special_openings, ['2027-02-08']);
+assert.deepEqual(savedHours.special_closures, ['2027-01-21']);
+// 建單端也要套用同一套規則。
+const dayService = load('src/services/order.service.ts', { ...serviceStubs, '@/src/services/settings.service': {
+  ...serviceStubs['@/src/services/settings.service'], getBusinessHours: async () => dayRules } });
+const orderOn = (date, extra = {}) => dayService.createOrder({ ...orderInput, promo_code: undefined, total_price: 99, pickup_time: `${date} 14:00-15:00`, ...extra }, null);
+assert.equal((await orderOn('2027-02-08')).finalPrice, 99);
+await assert.rejects(orderOn('2027-02-15'), error => error.name === 'OrderValidationError' && /公休/.test(error.message));
+await assert.rejects(orderOn('2027-01-21'), error => error.name === 'OrderValidationError' && /店休/.test(error.message));
+await assert.rejects(orderOn('2027-02-08', { delivery_method: 'delivery', delivery_address: 'fixture' }), error => error.name === 'OrderValidationError' && /宅配/.test(error.message));
 
 // 0 元規格＝門市限定：伺服器必須拒絕，且不得寫入訂單（2026-10-17 抹茶拿鐵 $0 可下單）。
 let zeroPersisted = 0;

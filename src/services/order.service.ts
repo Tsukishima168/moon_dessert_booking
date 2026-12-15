@@ -7,6 +7,7 @@ import { insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
 import { after } from 'next/server'
 import { isSeasonallyDisabledMenuItemName } from '@/src/lib/seasonal-menu'
+import { DAY_BLOCK_MESSAGE, getDayBlock } from '@/src/lib/business-days'
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
 import {
   evaluateMenuItemAvailability,
@@ -252,17 +253,12 @@ async function recalculateOrderPricing(items: OrderItem[]) {
   return { canonicalItems, subtotal }
 }
 
-function getWeekdayFromDateString(dateStr: string): number {
-  // dateStr 是台灣日期字串（YYYY-MM-DD）。用 UTC 建構避免依伺服器本機時區偏移算錯星期。
-  return new Date(`${dateStr}T00:00:00Z`).getUTCDay()
-}
-
 /**
- * 公休日擋板：取貨/配送日若落在 business_hours.closed_days（星期，0=Sunday）
- * 或 special_closures（特定日期字串）→ 拒絕訂單。
+ * 公休日擋板：加休、每週公休、宅配不到貨日 → 拒絕訂單；特別開店日放行自取。
+ * 判斷規則與結帳日曆共用 src/lib/business-days.ts。
  * 設定讀不到時 fail-open（不擋，維持原行為），避免因讀取失敗誤擋全部訂單。
  */
-async function assertNotClosedDay(pickupDate: string): Promise<void> {
+async function assertNotClosedDay(pickupDate: string, method: 'pickup' | 'delivery'): Promise<void> {
   let businessHours
   try {
     businessHours = await getBusinessHours()
@@ -271,14 +267,8 @@ async function assertNotClosedDay(pickupDate: string): Promise<void> {
     return
   }
 
-  const weekday = getWeekdayFromDateString(pickupDate)
-  const isClosed =
-    businessHours.closed_days.includes(weekday) ||
-    businessHours.special_closures.includes(pickupDate)
-
-  if (isClosed) {
-    throw new OrderValidationError('該日為公休日，請選擇其他取貨日期')
-  }
+  const block = getDayBlock(pickupDate, method, businessHours)
+  if (block) throw new OrderValidationError(DAY_BLOCK_MESSAGE[block])
 }
 
 async function validateOrderAvailability(
@@ -287,7 +277,7 @@ async function validateOrderAvailability(
   items: CanonicalOrderItem[]
 ): Promise<'pickup' | 'delivery'> {
   const pickupDate = extractPickupDate(pickupTime)
-  await assertNotClosedDay(pickupDate)
+  await assertNotClosedDay(pickupDate, normalizedDeliveryMethod)
   const adminClient = createAdminClient()
 
   const { data: reservationData, error: reservationError } = await adminClient.rpc(
