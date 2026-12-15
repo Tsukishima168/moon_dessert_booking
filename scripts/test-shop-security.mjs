@@ -342,14 +342,15 @@ const { AfterContext } = nativeRequire('next/dist/server/after/after-context');
 const { workAsyncStorage } = nativeRequire('next/dist/server/app-render/work-async-storage.external');
 const { workUnitAsyncStorage } = nativeRequire('next/dist/server/app-render/work-unit-async-storage.external');
 const linkageCache = new Map(), sharedGlobals = {}, discordRequests = [], memberEvents = [];
-let emailEvents = 0, discordMode = 'ok';
+let emailEvents = 0, discordMode = 'ok', memberEventError = null;
 const linkageEnv = { ...env, DISCORD_TOKEN: 'offline-only-fixture-token', DISCORD_ORDER_CHANNEL_ID: 'fixture-channel' };
 const linkageStubs = {
   ...serviceStubs,
   'next/server': { ...next, after },
-  '@/lib/supabase-admin': { createAdminClient: () => ({ ...serviceDb, rpc: async (...args) => {
+  '@/lib/supabase-admin': { createAdminClient: () => ({ ...serviceDb, rpc: (...args) => {
     if (args[0] !== 'insert_user_event_for_user') return serviceDb.rpc(...args);
-    memberEvents.push(args); return { error: null };
+    memberEvents.push(args);
+    return { abortSignal: async signal => { assert.ok(signal instanceof AbortSignal); return { error: memberEventError }; } };
   } }) },
   '@/lib/email/resend': { sendEmail: async () => { throw new Error('Unexpected direct email send'); } },
   '@/src/repositories/settings.repository': { fetchBusinessSettings: async () => ({}) },
@@ -410,6 +411,7 @@ assert.equal(taskErrors.length, 0);
 assert.equal(discordRequests.length, 1);
 assert.equal(emailEvents, 1); // synchronous failure in another handler is isolated
 assert.equal(memberEvents[0][1].p_metadata.mbti_type, 'ESTJ-A');
+assert.equal(memberEvents[0][1].p_user_id, 'fixture-owner');
 assert.deepEqual(discordRequests[0].allowed_mentions, { parse: [] });
 assert.equal(discordRequests[0].embeds[0].fields.find(field => field.name.includes('MBTI')).value, 'ESTJ-A');
 const notifications = load('lib/notifications.ts', linkageStubs, linkageEnv, linkageCache, globals);
@@ -435,6 +437,24 @@ for (const mode of ['reject', 'network']) {
   const beforeSend = discordRequests.length;
   assert.equal((await linkedService.createOrder(orderInput, null)).finalPrice, 89);
   assert.equal(discordRequests.length, beforeSend + 1);
+}
+// 訪客訂單也各留一筆 order_placed：user_id 為 null，metadata 不含個資。
+assert.equal(memberEvents.length, 3);
+for (const [, event] of memberEvents.slice(1)) {
+  assert.equal(event.p_user_id, null);
+  assert.equal(event.p_event_type, 'order_placed');
+  assert.equal(event.p_site, 'shop');
+  assert.ok(event.p_metadata.order_id);
+  assert.deepEqual(Object.keys(event.p_metadata).sort(), ['from_mbti_test', 'item_count', 'mbti_type', 'order_id', 'total_price']);
+}
+// 足跡寫入失敗：訂單照樣成功，且一定留下 log。
+{
+  const logs = [], originalError = quiet.error; // 被測模組用的是 quiet，不是全域 console
+  quiet.error = (...args) => logs.push(args);
+  discordMode = 'ok'; memberEventError = { message: 'fixture rpc failure' };
+  try { assert.equal((await linkedService.createOrder(orderInput, null)).finalPrice, 89); }
+  finally { quiet.error = originalError; memberEventError = null; }
+  assert.ok(logs.some(([first]) => String(first).includes('order_placed insert failed')));
 }
 const noDiscord = load('lib/notifications.ts', linkageStubs, {}, new Map(), { fetch() { throw new Error('Must not send without configuration'); } });
 assert.equal(noDiscord.isDiscordConfigured(), false);
