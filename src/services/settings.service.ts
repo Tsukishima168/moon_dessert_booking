@@ -1,4 +1,5 @@
 import { fetchBusinessSettings } from '@/src/repositories/settings.repository'
+import { parseBusinessDayRules } from '@/src/lib/business-days'
 
 /**
  * 業務設定服務層
@@ -59,6 +60,7 @@ export interface BusinessHours {
   weekend_hours: string
   closed_days: number[]
   special_closures: string[]
+  special_openings: string[]
 }
 
 // ── 型別守衛 + 取值（避免 any / as 強轉）────────────────────────────
@@ -66,7 +68,6 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const isNum = (v: unknown): v is number => typeof v === 'number' && !Number.isNaN(v)
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr)
-const isNumArr = (v: unknown): v is number[] => Array.isArray(v) && v.every(isNum)
 
 const str = (v: unknown, d: string): string => (isStr(v) ? v : d)
 const num = (v: unknown, d: number): number => (isNum(v) ? v : d)
@@ -179,7 +180,7 @@ export async function getBusinessHours(pre?: SettingsMap): Promise<BusinessHours
   return {
     weekday_hours: str(raw.weekday_hours, '10:00-18:00'),
     weekend_hours: str(raw.weekend_hours, '10:00-18:00'),
-    closed_days: isNumArr(raw.closed_days) ? raw.closed_days : [0],
-    special_closures: isStrArr(raw.special_closures) ? raw.special_closures : [],
+    // 後台儲存時會把這個物件整包寫回，新增欄位一定要列在 parseBusinessDayRules，否則會被洗掉。
+    ...parseBusinessDayRules(raw),
   }
 }
