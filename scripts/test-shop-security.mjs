@@ -449,11 +449,11 @@ for (const [, event] of memberEvents.slice(1)) {
 }
 // 足跡寫入失敗：訂單照樣成功，且一定留下 log。
 {
-  const logs = [], originalError = console.error;
-  console.error = (...args) => logs.push(args);
+  const logs = [], originalError = quiet.error; // 被測模組用的是 quiet，不是全域 console
+  quiet.error = (...args) => logs.push(args);
   discordMode = 'ok'; memberEventError = { message: 'fixture rpc failure' };
   try { assert.equal((await linkedService.createOrder(orderInput, null)).finalPrice, 89); }
-  finally { console.error = originalError; memberEventError = null; }
+  finally { quiet.error = originalError; memberEventError = null; }
   assert.ok(logs.some(([first]) => String(first).includes('order_placed insert failed')));
 }
 const noDiscord = load('lib/notifications.ts', linkageStubs, {}, new Map(), { fetch() { throw new Error('Must not send without configuration'); } });
