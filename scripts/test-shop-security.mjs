@@ -410,6 +410,7 @@ assert.equal(taskErrors.length, 0);
 assert.equal(discordRequests.length, 1);
 assert.equal(emailEvents, 1); // synchronous failure in another handler is isolated
 assert.equal(memberEvents[0][1].p_metadata.mbti_type, 'ESTJ-A');
+assert.equal(memberEvents[0][1].p_user_id, 'fixture-owner');
 assert.deepEqual(discordRequests[0].allowed_mentions, { parse: [] });
 assert.equal(discordRequests[0].embeds[0].fields.find(field => field.name.includes('MBTI')).value, 'ESTJ-A');
 const notifications = load('lib/notifications.ts', linkageStubs, linkageEnv, linkageCache, globals);
@@ -435,6 +436,15 @@ for (const mode of ['reject', 'network']) {
   const beforeSend = discordRequests.length;
   assert.equal((await linkedService.createOrder(orderInput, null)).finalPrice, 89);
   assert.equal(discordRequests.length, beforeSend + 1);
+}
+// 訪客訂單也各留一筆 order_placed：user_id 為 null，metadata 不含個資。
+assert.equal(memberEvents.length, 3);
+for (const [, event] of memberEvents.slice(1)) {
+  assert.equal(event.p_user_id, null);
+  assert.equal(event.p_event_type, 'order_placed');
+  assert.equal(event.p_site, 'shop');
+  assert.ok(event.p_metadata.order_id);
+  assert.deepEqual(Object.keys(event.p_metadata).sort(), ['from_mbti_test', 'item_count', 'mbti_type', 'order_id', 'total_price']);
 }
 const noDiscord = load('lib/notifications.ts', linkageStubs, {}, new Map(), { fetch() { throw new Error('Must not send without configuration'); } });
 assert.equal(noDiscord.isDiscordConfigured(), false);
