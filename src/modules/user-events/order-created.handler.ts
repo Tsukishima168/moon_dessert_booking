@@ -36,7 +36,7 @@ export async function handleOrderCreatedUserEvent(
         mbti_type: order.mbti_type,
         from_mbti_test: order.from_mbti_test,
       },
-    })
+    }).abortSignal(AbortSignal.timeout(3000)) // 資料庫卡住時放棄並留 log，不拖到平台上限
 
     if (error) throw error
   } catch (err) {

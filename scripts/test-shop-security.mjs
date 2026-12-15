@@ -342,14 +342,15 @@ const { AfterContext } = nativeRequire('next/dist/server/after/after-context');
 const { workAsyncStorage } = nativeRequire('next/dist/server/app-render/work-async-storage.external');
 const { workUnitAsyncStorage } = nativeRequire('next/dist/server/app-render/work-unit-async-storage.external');
 const linkageCache = new Map(), sharedGlobals = {}, discordRequests = [], memberEvents = [];
-let emailEvents = 0, discordMode = 'ok';
+let emailEvents = 0, discordMode = 'ok', memberEventError = null;
 const linkageEnv = { ...env, DISCORD_TOKEN: 'offline-only-fixture-token', DISCORD_ORDER_CHANNEL_ID: 'fixture-channel' };
 const linkageStubs = {
   ...serviceStubs,
   'next/server': { ...next, after },
-  '@/lib/supabase-admin': { createAdminClient: () => ({ ...serviceDb, rpc: async (...args) => {
+  '@/lib/supabase-admin': { createAdminClient: () => ({ ...serviceDb, rpc: (...args) => {
     if (args[0] !== 'insert_user_event_for_user') return serviceDb.rpc(...args);
-    memberEvents.push(args); return { error: null };
+    memberEvents.push(args);
+    return { abortSignal: async signal => { assert.ok(signal instanceof AbortSignal); return { error: memberEventError }; } };
   } }) },
   '@/lib/email/resend': { sendEmail: async () => { throw new Error('Unexpected direct email send'); } },
   '@/src/repositories/settings.repository': { fetchBusinessSettings: async () => ({}) },
@@ -445,6 +446,15 @@ for (const [, event] of memberEvents.slice(1)) {
   assert.equal(event.p_site, 'shop');
   assert.ok(event.p_metadata.order_id);
   assert.deepEqual(Object.keys(event.p_metadata).sort(), ['from_mbti_test', 'item_count', 'mbti_type', 'order_id', 'total_price']);
+}
+// 足跡寫入失敗：訂單照樣成功，且一定留下 log。
+{
+  const logs = [], originalError = console.error;
+  console.error = (...args) => logs.push(args);
+  discordMode = 'ok'; memberEventError = { message: 'fixture rpc failure' };
+  try { assert.equal((await linkedService.createOrder(orderInput, null)).finalPrice, 89); }
+  finally { console.error = originalError; memberEventError = null; }
+  assert.ok(logs.some(([first]) => String(first).includes('order_placed insert failed')));
 }
 const noDiscord = load('lib/notifications.ts', linkageStubs, {}, new Map(), { fetch() { throw new Error('Must not send without configuration'); } });
 assert.equal(noDiscord.isDiscordConfigured(), false);
