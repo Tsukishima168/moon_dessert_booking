@@ -13,6 +13,7 @@
     "test:security": "node scripts/test-shop-security.mjs",
     "test:promotions": "node scripts/test-shop-promotions.mjs",
     "test:promotions:db": "python3 scripts/test-shop-promotions-db.py",
+    "test:store-gacha:db": "python3 scripts/test-store-gacha-db.py",
     "setup:discord": "bash scripts/setup-discord-env.sh",
     "export:menu": "node scripts/export-menu-to-csv.mjs",
     "verify:analytics-seo": "node scripts/verify-analytics-seo.mjs"
