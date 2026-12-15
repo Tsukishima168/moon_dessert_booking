@@ -195,6 +195,8 @@ export default function CheckoutPage() {
     handleSubmit,
     watch,
     setValue,
+    getFieldState,
+    resetField,
     formState: { errors },
   } = useForm<CheckoutFormData>({
     defaultValues: {
@@ -257,63 +259,69 @@ export default function CheckoutPage() {
     setLineCopyState('idle');
   }, []);
 
-  const loadUserProfile = useCallback(async (email: string) => {
-    try {
-      const response = await fetch('/api/user/profile');
-      if (!response.ok) throw new Error('載入會員資料失敗');
-
-      const profile = await response.json();
-      if (profile?.full_name) setValue('customer_name', profile.full_name);
-      if (profile?.phone) setValue('phone', profile.phone);
-      if (profile?.email) {
-        setValue('email', profile.email);
-        return;
+  const authRevision = useRef(0);
+  const currentMember = useRef<string | null>(null);
+  const loginRequested = useRef(false);
+  const clearMember = useCallback(() => {
+    if (currentMember.current) {
+      for (const field of ['customer_name', 'phone', 'email'] as const) {
+        // resetField also drops the edited flag, so the next account can fill it in.
+        resetField(field, { defaultValue: '' });
       }
-    } catch {
-      // ignore
     }
-    setValue('email', email);
-  }, [setValue]);
+    currentMember.current = null;
+    setLoggedInUser(null);
+    setAuthStatus('guest');
+    setAuthMessage('尚未登入也可以下單；若要自動帶入會員資料，請先登入。');
+  }, [resetField]);
 
   const resolveCheckoutSession = useCallback(async () => {
+    const revision = ++authRevision.current;
+    const stale = () => revision !== authRevision.current;
     try {
       setAuthStatus('loading');
-      setAuthMessage('');
-
-      const serverUser = await getServerSessionUser();
-      if (serverUser) {
-        const nextUser = { email: serverUser.email || '', id: serverUser.id };
-        setLoggedInUser(nextUser);
-        setAuthStatus('authenticated');
-        setAuthMessage('會員資料已同步，姓名 / 電話 / Email 會自動帶入。');
-        await loadUserProfile(nextUser.email);
-        return;
+      const member = await getServerSessionUser() ?? await getResolvedUser();
+      if (stale()) return;
+      if (!member) return clearMember();
+      if (currentMember.current && currentMember.current !== member.id) clearMember();
+      if (currentMember.current !== member.id) {
+        currentMember.current = member.id;
+        try {
+          trackShopEvent(loginRequested.current ? 'checkout_login_success' : 'checkout_session_restored');
+        } catch { /* Analytics must not block checkout. */ }
       }
-
-      const browserUser = await getResolvedUser();
-      if (!browserUser) {
-        setLoggedInUser(null);
-        setAuthStatus('guest');
-        setAuthMessage('尚未登入也可以下單；若要自動帶入會員資料，請先登入。');
-        return;
-      }
-
-      const nextUser = { email: browserUser.email || '', id: browserUser.id };
-      setLoggedInUser(nextUser);
+      loginRequested.current = false;
+      setLoggedInUser({ id: member.id, email: member.email || '' });
       setAuthStatus('authenticated');
-      setAuthMessage('會員資料已同步，姓名 / 電話 / Email 會自動帶入。');
-      await loadUserProfile(nextUser.email);
-    } catch (error) {
-      console.error('確認會員 session 失敗:', error);
-      setLoggedInUser(null);
-      setAuthStatus('guest');
+      setAuthMessage('已登入，請確認聯絡資料。');
+      let profile: { id?: string; full_name?: string; phone?: string; email?: string } = {};
+      try {
+        const response = await fetch('/api/user/profile', { cache: 'no-store' });
+        if (response.ok) profile = (await response.json()) ?? {};
+      } catch { /* Keep manual entry available. */ }
+      if (stale()) return;
+      if (profile.id && profile.id !== member.id) {
+        clearMember();
+        setAuthMessage('登入身分已變更，請重新登入並確認聯絡資料。');
+        return;
+      }
+      const fill = (field: 'customer_name' | 'phone' | 'email', value?: string | null) => {
+        if (value && !getFieldState(field).isDirty) setValue(field, value);
+      };
+      fill('customer_name', profile.full_name);
+      fill('phone', profile.phone);
+      fill('email', profile.email || member.email);
+    } catch {
+      if (stale()) return;
+      clearMember();
       setAuthMessage('目前無法確認會員登入狀態，你仍可先手動下單。');
     }
-  }, [loadUserProfile]);
+  }, [clearMember, getFieldState, setValue]);
 
   const handleCheckoutLogin = () => {
     if (authLoginBusy) return;
 
+    loginRequested.current = true;
     setAuthLoginBusy(true);
     setAuthMessage('已開啟 Passport 登入視窗，完成後會留在結帳頁。');
     openPassportLogin({
@@ -324,7 +332,9 @@ export default function CheckoutPage() {
         setAuthLoginBusy(false);
       },
       onError: () => {
+        loginRequested.current = false;
         setAuthLoginBusy(false);
+        if (currentMember.current) return;
         setAuthStatus('guest');
         setAuthMessage('登入未完成，請依登入頁指示操作；若視窗被阻擋，請允許彈出視窗後再試。');
       },
@@ -342,19 +352,16 @@ export default function CheckoutPage() {
 
     // 2. 監聽 Auth 狀態變更
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (session?.user) {
-        const { id, email } = session.user;
-        setLoggedInUser({ email: email || '', id });
-        setAuthStatus('authenticated');
-        setAuthMessage('會員資料已同步，姓名 / 電話 / Email 會自動帶入。');
-        void loadUserProfile(email || '');
-      } else if (event === 'SIGNED_OUT') {
-        // 只有「明確登出」才降級為訪客；忽略 INITIAL_SESSION / null 事件，
-        // 避免覆蓋掉 resolveCheckoutSession 透過 server cookie 確認的登入狀態
-        // （passport SSO 登入只設 server cookie，client localStorage 可能沒有 session）。
-        setLoggedInUser(null);
-        setAuthStatus('guest');
-        setAuthMessage('尚未登入也可以下單；若要自動帶入會員資料，請先登入。');
+      if (event === 'SIGNED_OUT') {
+        authRevision.current++;
+        loginRequested.current = false;
+        clearMember();
+      } else if (session?.user && session.user.id !== currentMember.current) {
+        // Run outside the auth lock. A later sign-out cancels this refresh.
+        const revision = authRevision.current;
+        setTimeout(() => {
+          if (revision === authRevision.current) void resolveCheckoutSession();
+        }, 0);
       }
     });
 
@@ -366,7 +373,7 @@ export default function CheckoutPage() {
           if (liff.isLoggedIn()) {
             liff.getProfile()
               .then((profile) => {
-                setValue('customer_name', profile.displayName);
+                if (!currentMember.current && !getFieldState('customer_name').isDirty) setValue('customer_name', profile.displayName);
               })
               .catch(err => console.error('LIFF getProfile Error:', err));
           }
@@ -375,10 +382,11 @@ export default function CheckoutPage() {
     }
 
     return () => {
+      authRevision.current++;
       window.removeEventListener(PASSPORT_AUTH_COMPLETE_EVENT, handlePassportComplete);
       subscription.unsubscribe();
     };
-  }, [restorePendingOrder, resolveCheckoutSession, loadUserProfile, setValue]);
+  }, [restorePendingOrder, resolveCheckoutSession, clearMember, getFieldState, setValue]);
 
   // 載入預訂規則
   useEffect(() => {

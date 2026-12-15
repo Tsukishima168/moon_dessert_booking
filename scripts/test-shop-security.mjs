@@ -4,6 +4,7 @@ import { resolve, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { createFormControl } from 'react-hook-form';
 
 // Run source with in-memory dependencies only: no database, provider, email or login.
 const root = resolve(dirname(new URL(import.meta.url).pathname), '..');
@@ -522,3 +523,93 @@ const config = readFileSync(resolve(root, 'lib/supabase.ts'), 'utf8');
 assert.ok(config.includes('detectSessionInUrl: false'));
 assert.ok(config.includes("flowType: 'pkce'"));
 console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order-bound payment authorization, amount/status controls, session verification and concurrent promo rollback. All dependencies mocked; no live writes.');
+
+{
+  let allowed = false;
+  const queries = [];
+  const { GET } = load('app/api/admin/journey/route.ts', {
+    'next/server': next,
+    '../_utils/ensureAdmin': { ensureAdmin: async () => allowed },
+    '@/lib/supabase-admin': { createAdminClient: () => ({
+      rpc: async (fn, args) => {
+        queries.push([fn, args.p_days]);
+        if (args.p_days === 0) throw new Error('private DB failure');
+        return { data: { shop: 3 } };
+      },
+    }) },
+  });
+  const get = range => GET(request('/api/admin/journey?range=' + range, 'GET'));
+  assert.equal((await get('7d')).status, 401);
+  allowed = true;
+  assert.equal((await get('365d')).status, 400);
+  assert.equal(queries.length, 0);
+  assert.deepEqual(await (await get('7d')).json(), { shop: 3 });
+  assert.deepEqual(queries, [['admin_journey_counts', 7]]);
+  assert.deepEqual(await (await get('all')).json(), { error: 'unavailable' });
+  console.log('PASS: admin-only journey counts, range validation, safe DB errors.');
+}
+
+// Exercise checkout's own async auth callbacks without making a real login.
+{
+  const source = readFileSync(resolve(root, 'app/checkout/page.tsx'), 'utf8');
+  const auth = source.slice(source.indexOf('  const authRevision ='), source.indexOf('  const handleCheckoutLogin'));
+  const listener = source.slice(source.indexOf('    const { data: { subscription } } = supabase.auth.onAuthStateChange'), source.indexOf('    // 3. Initialize LINE LIFF'));
+  // react-hook-form's own form state, so edited flags behave as they do on the page.
+  const form = createFormControl({ defaultValues: { delivery_method: 'pickup' } });
+  const inputs = {};
+  for (const name of ['customer_name', 'phone', 'email']) {
+    inputs[name] = { name, type: 'text', value: '' };
+    form.register(name).ref(inputs[name]);
+  }
+  const type = (name, value) => {
+    inputs[name].value = value;
+    return form.register(name).onChange({ type: 'change', target: inputs[name] });
+  };
+  const field = name => form.getValues(name);
+  let current = { id: 'a', email: 'a@example.invalid' };
+  let callback;
+  let pending;
+  const events = [];
+  const context = {
+    useRef: current => ({ current }), useCallback: fn => fn,
+    setAuthStatus() {}, setAuthMessage() {}, setLoggedInUser() {},
+    getFieldState: form.getFieldState, setValue: form.setValue, resetField: form.resetField,
+    trackShopEvent: name => events.push(name),
+    getServerSessionUser: async () => current,
+    getResolvedUser: async () => null,
+    fetch: () => new Promise(resolve => { pending = data => resolve({ ok: true, json: async () => data }); }),
+    supabase: { auth: { onAuthStateChange: handler => { callback = handler; return { data: {} }; } } },
+  };
+  const script = ts.transpileModule(auth + listener + '\nresolveCheckoutSession;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const sync = vm.runInNewContext(script, context);
+  const first = sync();
+  await new Promise(resolve => setImmediate(resolve));
+  callback('SIGNED_OUT', null);
+  pending({ id: 'a', full_name: 'stale' });
+  await first;
+  assert.equal(field('customer_name'), '');
+  await type('phone', 'guest phone');
+  current = { id: 'b', email: 'b@example.invalid' };
+  const second = sync();
+  await new Promise(resolve => setImmediate(resolve));
+  pending({ id: 'b', full_name: 'second', phone: 'profile' });
+  await second;
+  assert.equal(field('customer_name'), 'second');
+  assert.equal(field('phone'), 'guest phone', 'A guest edit survives the next login');
+  callback('SIGNED_OUT', null);
+  assert.equal(field('phone'), '', 'Sign-out clears the previous contact');
+  const again = sync();
+  await new Promise(resolve => setImmediate(resolve));
+  pending({ id: 'b', full_name: 'second', phone: 'profile' });
+  await again;
+  assert.equal(field('phone'), 'profile', 'After sign-out the next login can fill an edited field');
+  const repeat = sync();
+  await new Promise(resolve => setImmediate(resolve));
+  pending({ id: 'a', full_name: 'wrong account' });
+  await repeat;
+  assert.equal(field('customer_name'), '');
+  assert.equal(events.length, 3);
+  console.log('PASS: checkout logout, stale profile, manual edits, duplicate callbacks, account mismatch.');
+}
