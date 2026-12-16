@@ -46,11 +46,11 @@ export default function MobileCartBar() {
           type="button"
           onClick={openCart}
           className="flex items-center gap-2 px-1 text-left"
-          aria-label="查看購物車"
+          aria-label={`查看購物車，共 ${totalItems} 件，小計 ${finalPrice} 元`}
         >
           <div className="relative shrink-0">
             <ShoppingBag size={22} className="text-moon-accent" />
-            <span className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-moon-accent text-xs font-bold text-moon-black">
+            <span key={totalItems} className="cart-count absolute -right-2 -top-2 flex h-5 min-w-5 px-1 items-center justify-center rounded-full bg-moon-accent text-xs font-bold text-moon-black">
               {totalItems}
             </span>
           </div>

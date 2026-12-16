@@ -972,3 +972,32 @@
   .shop-status-warning { color: #d7c678; }
   html[data-theme='light'] .shop-status-warning { color: #795b23; }
 }
+
+.shop-checkout-form [aria-invalid="true"] {
+  scroll-margin-block: 7rem;
+  border-color: currentColor;
+  border-inline-start-width: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cart-count { animation: cart-count-in .26s ease-out; }
+  .shop-checkout-form button[aria-busy="true"]::before {
+    content: "";
+    display: inline-block;
+    margin-inline-end: .6em;
+    width: 1em;
+    height: 1em;
+    vertical-align: -.15em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: cart-wait .85s linear infinite;
+  }
+}
+@keyframes cart-count-in {
+  from { transform: translateY(3px) scale(.92); }
+  55% { transform: translateY(-1px) scale(1.12); }
+}
+@keyframes cart-wait { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .shop-cart-drawer, .shop-mobile-cart { animation: none !important; transition: none !important; }
+}

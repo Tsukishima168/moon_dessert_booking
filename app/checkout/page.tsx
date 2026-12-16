@@ -1170,7 +1170,7 @@ export default function CheckoutPage() {
                   </div>
                 ) : null}
                 {promoMessage && <p className="text-xs shop-status-success">{promoMessage}</p>}
-                {promoError && <p className="text-xs shop-status-error">{promoError}</p>}
+                {promoError && <p role="alert" className="text-xs shop-status-error">{promoError}</p>}
               </div>
 
               {/* Personal Info */}
@@ -1210,28 +1210,40 @@ export default function CheckoutPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs text-moon-muted block mb-1">姓名 <span className="text-moon-accent">*</span></label>
+                  <label htmlFor="checkout-customer_name" className="text-xs text-moon-muted block mb-1">姓名 <span className="text-moon-accent">*</span></label>
                   <input
+                    id="checkout-customer_name"
+                    autoComplete="name"
+                    aria-invalid={!!errors.customer_name}
+                    aria-describedby={errors.customer_name ? 'error-customer_name' : undefined}
                     {...register('customer_name', { required: '請填寫姓名' })}
                     placeholder="例：王小明"
                     className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                   />
-                  {errors.customer_name && <p className="text-xs shop-status-error mt-1">{errors.customer_name.message}</p>}
+                  {errors.customer_name && <p id="error-customer_name" className="text-xs shop-status-error mt-1">{errors.customer_name.message}</p>}
                 </div>
                 <div>
-                  <label className="text-xs text-moon-muted block mb-1">電話 <span className="text-moon-accent">*</span></label>
+                  <label htmlFor="checkout-phone" className="text-xs text-moon-muted block mb-1">電話 <span className="text-moon-accent">*</span></label>
                   <input
                     type="tel"
+                    id="checkout-phone"
+                    autoComplete="tel"
+                    aria-invalid={!!errors.phone}
+                    aria-describedby={errors.phone ? 'error-phone' : undefined}
                     {...register('phone', { required: '請填寫聯絡電話' })}
                     placeholder="例：0912-345-678"
                     className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                   />
-                  {errors.phone && <p className="text-xs shop-status-error mt-1">{errors.phone.message}</p>}
+                  {errors.phone && <p id="error-phone" className="text-xs shop-status-error mt-1">{errors.phone.message}</p>}
                 </div>
                 <div>
-                  <label className="text-xs text-moon-muted block mb-1">電子信箱 <span className="text-moon-accent">*</span></label>
+                  <label htmlFor="checkout-email" className="text-xs text-moon-muted block mb-1">電子信箱 <span className="text-moon-accent">*</span></label>
                   <input
                     type="email"
+                    id="checkout-email"
+                    autoComplete="email"
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? 'error-email' : undefined}
                     {...register('email', { required: '請填寫 Email' })}
                     placeholder="例：example@gmail.com"
                     className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
@@ -1239,7 +1251,7 @@ export default function CheckoutPage() {
                   <p className="text-xs text-moon-muted mt-1">
                     訂單確認與匯款資訊將寄至此信箱
                   </p>
-                  {errors.email && <p className="text-xs shop-status-error mt-1">{errors.email.message}</p>}
+                  {errors.email && <p id="error-email" className="text-xs shop-status-error mt-1">{errors.email.message}</p>}
                 </div>
               </div>
 
@@ -1416,6 +1428,7 @@ export default function CheckoutPage() {
 
               <button
                 type="submit"
+                aria-busy={isSubmitting || isDateValidationPending}
                 disabled={isSubmitting || isDateValidationPending || isSelectedDateInvalid || !hasAvailableDeliveryMethod}
                 className="w-full shop-cta py-4 text-sm tracking-widest transition-colors disabled:opacity-50"
               >
