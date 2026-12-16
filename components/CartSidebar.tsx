@@ -259,7 +259,7 @@ export default function CartSidebar() {
                         >
                           <Minus size={14} className="text-moon-text" />
                         </button>
-                        <span className="px-6 text-sm text-moon-text">
+                        <span key={item.quantity} className="cart-count px-4 tabular-nums text-sm text-moon-text">
                           {item.quantity}
                         </span>
                         <button
@@ -320,7 +320,8 @@ export default function CartSidebar() {
                   )}
 
                   {/* 總計 */}
-                  <div className="flex justify-between items-baseline pt-3 border-t border-moon-border">
+                  <div role="status" aria-atomic="true" className="flex justify-between items-baseline pt-3 border-t border-moon-border">
+                    <span className="sr-only">共 {totalItems} 件，</span>
                     <span className="text-xs sm:text-sm tracking-widest text-moon-muted">總計</span>
                     <span className="text-2xl sm:text-3xl font-light text-moon-accent tracking-wide">
                       <span className="text-lg sm:text-xl mr-1">$</span>{finalPrice}
