@@ -124,7 +124,10 @@ export default function AdminSidebar() {
     <nav className="flex-1 px-4 py-6 overflow-y-auto">
       <div className="space-y-2">
         {navItems.map((item) => {
-          const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
+          // 訂單管理的網址是 /admin，每個後台頁面都以它開頭，所以另外比對。
+          const isActive = item.href === '/admin'
+            ? pathname === '/admin' || pathname.startsWith('/admin/orders')
+            : pathname === item.href || pathname.startsWith(item.href + '/');
           return (
             <Link
               key={item.href}

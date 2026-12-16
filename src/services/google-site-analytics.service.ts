@@ -13,12 +13,6 @@ interface ServiceAccountCredentials {
   project_id?: string;
 }
 
-interface SearchConsoleOAuthConfig {
-  clientId: string;
-  clientSecret: string;
-  refreshToken: string;
-}
-
 interface SiteEventRollupRow {
   site: string | null;
   event_type: string | null;
@@ -32,7 +26,6 @@ export interface SiteAnalyticsRow {
   key: string;
   label: string;
   hostname: string;
-  searchConsoleSiteUrl: string;
   supabaseSite: string;
   ga4: {
     activeUsers: number;
@@ -73,47 +66,39 @@ export interface SiteAnalyticsResponse {
 }
 
 const DEFAULT_GA4_PROPERTY_ID = '526838967';
+// 五站都在同一個網域資源底下，用網址篩出各站。
+const SEARCH_CONSOLE_PROPERTY = 'sc-domain:kiwimu.com';
 
 const SITE_CONFIGS = [
   {
     key: 'kiwimu-com',
-    envKey: 'KIWIMU_COM',
     label: 'Kiwimu / MBTI',
     hostname: 'kiwimu.com',
     supabaseSite: 'kiwimu',
-    defaultSearchConsoleSiteUrl: 'sc-domain:kiwimu.com',
   },
   {
     key: 'shop-kiwimu-com',
-    envKey: 'SHOP_KIWIMU_COM',
     label: 'Shop',
     hostname: 'shop.kiwimu.com',
     supabaseSite: 'shop',
-    defaultSearchConsoleSiteUrl: 'https://shop.kiwimu.com/',
   },
   {
     key: 'passport-kiwimu-com',
-    envKey: 'PASSPORT_KIWIMU_COM',
     label: 'Passport',
     hostname: 'passport.kiwimu.com',
     supabaseSite: 'passport',
-    defaultSearchConsoleSiteUrl: 'sc-domain:passport.kiwimu.com',
   },
   {
     key: 'gacha-kiwimu-com',
-    envKey: 'GACHA_KIWIMU_COM',
     label: 'Gacha',
     hostname: 'gacha.kiwimu.com',
     supabaseSite: 'gacha',
-    defaultSearchConsoleSiteUrl: 'sc-domain:gacha.kiwimu.com',
   },
   {
     key: 'map-kiwimu-com',
-    envKey: 'MAP_KIWIMU_COM',
     label: 'Map',
     hostname: 'map.kiwimu.com',
     supabaseSite: 'map',
-    defaultSearchConsoleSiteUrl: 'sc-domain:map.kiwimu.com',
   },
 ] as const;
 
@@ -125,7 +110,6 @@ export async function getGoogleSiteAnalytics(range: AnalyticsRange): Promise<Sit
     label: site.label,
     hostname: site.hostname,
     supabaseSite: site.supabaseSite,
-    searchConsoleSiteUrl: getSearchConsoleSiteUrl(site.envKey, site.defaultSearchConsoleSiteUrl),
     ga4: {
       activeUsers: 0,
       sessions: 0,
@@ -147,29 +131,23 @@ export async function getGoogleSiteAnalytics(range: AnalyticsRange): Promise<Sit
   }));
 
   const errors: string[] = [];
-  const ga4Credentials = readServiceAccountCredentials();
-  const searchConsoleConfig = readSearchConsoleOAuthConfig();
+  const credentials = readServiceAccountCredentials();
 
-  if (!ga4Credentials) {
-    errors.push('GA4 service account credentials are not configured.');
+  if (!credentials) {
+    errors.push('還沒設定 Google 服務帳號，所以沒有流量與搜尋數據。');
   } else {
     try {
-      await fillGa4Metrics(sites, ga4PropertyId, startDate, endDate, ga4Credentials);
+      await fillGa4Metrics(sites, ga4PropertyId, startDate, endDate, credentials);
     } catch (error) {
-      errors.push(`GA4 Data API failed: ${toSafeErrorMessage(error)}`);
+      errors.push(`讀不到流量數據：${toSafeErrorMessage(error)}`);
     }
-  }
-
-  if (!searchConsoleConfig) {
-    errors.push('Search Console OAuth credentials are not configured.');
-  } else {
-    await fillSearchConsoleMetrics(sites, startDate, endDate, searchConsoleConfig);
+    await fillSearchConsoleMetrics(sites, startDate, endDate, credentials);
   }
 
   try {
     await fillSupabaseEventMetrics(sites, startDate, endDate);
   } catch (error) {
-    errors.push(`Supabase user_events failed: ${toSafeErrorMessage(error)}`);
+    errors.push(`讀不到會員互動紀錄：${toSafeErrorMessage(error)}`);
     for (const site of sites) {
       site.supabase.error = toSafeErrorMessage(error);
     }
@@ -181,8 +159,8 @@ export async function getGoogleSiteAnalytics(range: AnalyticsRange): Promise<Sit
     endDate,
     ga4PropertyId,
     credentials: {
-      ga4: !!ga4Credentials,
-      searchConsole: !!searchConsoleConfig,
+      ga4: !!credentials,
+      searchConsole: !!credentials && sites.every((site) => !site.searchConsole.error),
     },
     sites,
     errors,
@@ -302,20 +280,30 @@ async function fillSearchConsoleMetrics(
   sites: SiteAnalyticsRow[],
   startDate: string,
   endDate: string,
-  config: SearchConsoleOAuthConfig,
+  credentials: ServiceAccountCredentials,
 ) {
-  const auth = new google.auth.OAuth2(config.clientId, config.clientSecret);
-  auth.setCredentials({ refresh_token: config.refreshToken });
+  const auth = new google.auth.JWT({
+    email: credentials.client_email,
+    key: credentials.private_key?.replace(/\\n/g, '\n'),
+    scopes: ['https://www.googleapis.com/auth/webmasters.readonly'],
+  });
   const searchConsole = google.webmasters({ version: 'v3', auth });
 
   await Promise.all(sites.map(async (site) => {
     try {
       const response = await searchConsole.searchanalytics.query({
-        siteUrl: site.searchConsoleSiteUrl,
+        siteUrl: SEARCH_CONSOLE_PROPERTY,
         requestBody: {
           startDate,
           endDate,
           rowLimit: 1,
+          dimensionFilterGroups: [{
+            filters: [{
+              dimension: 'page',
+              operator: 'includingRegex',
+              expression: `^https://(www\\.)?${site.hostname.replace(/\./g, '\\.')}/`,
+            }],
+          }],
         },
       });
 
@@ -345,62 +333,6 @@ function readServiceAccountCredentials(): ServiceAccountCredentials | null {
     path.join(os.homedir(), '.credentials', 'kiwimu-service-account.json');
 
   return readJsonFileIfExists(credentialPath);
-}
-
-function readSearchConsoleOAuthConfig(): SearchConsoleOAuthConfig | null {
-  const tokenPayload = readJsonFileIfExists<{
-    refresh_token?: string;
-  }>(getSearchConsoleTokenPath());
-  const refreshToken = tokenPayload?.refresh_token || process.env.GOOGLE_SC_REFRESH_TOKEN;
-  if (!refreshToken) return null;
-
-  const secretJson =
-    process.env.GOOGLE_SC_CLIENT_SECRET_JSON ||
-    process.env.GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET_JSON;
-
-  const clientSecretPayload = secretJson
-    ? parseJson(secretJson)
-    : readJsonFileIfExists(
-        process.env.GOOGLE_SC_CLIENT_SECRET_FILE ||
-        process.env.GOOGLE_STACK_CLIENT_ID_FILE ||
-        path.join(os.homedir(), '.credentials', 'kiwimu-oauth-desktop-client.json'),
-      ) ||
-      readJsonFileIfExists(
-        path.join(os.homedir(), '.credentials', 'search-console-client-secret.json'),
-      );
-
-  const clientId =
-    process.env.GOOGLE_SC_CLIENT_ID ||
-    clientSecretPayload?.web?.client_id ||
-    clientSecretPayload?.installed?.client_id;
-
-  const clientSecret =
-    process.env.GOOGLE_SC_CLIENT_SECRET ||
-    clientSecretPayload?.web?.client_secret ||
-    clientSecretPayload?.installed?.client_secret;
-
-  if (!clientId || !clientSecret) return null;
-
-  return { clientId, clientSecret, refreshToken };
-}
-
-function getSearchConsoleTokenPath() {
-  const candidates = [
-    process.env.GOOGLE_SC_TOKEN_FILE,
-    process.env.GOOGLE_STACK_TOKEN_FILE,
-    path.join(os.homedir(), '.config', 'kiwimu', 'google-stack-token.json'),
-    path.join(os.homedir(), '.credentials', 'search-console-token.json'),
-  ].filter(Boolean) as string[];
-
-  return candidates.find((candidate) => fs.existsSync(candidate)) || candidates[0];
-}
-
-function getSearchConsoleSiteUrl(envKey: string, fallback: string) {
-  return (
-    process.env[`GOOGLE_SC_SITE_${envKey}`] ||
-    process.env.GOOGLE_SC_SITE_DOMAIN ||
-    fallback
-  );
 }
 
 function readMetric(value: unknown) {
