@@ -1,5 +1,4 @@
 import {
-  findOrderById,
   type AdminOrder,
   type UpdateOrderPayload,
   updateOrder,
@@ -9,10 +8,9 @@ import {
   type OrderStatusSideEffectResult,
 } from '@/src/services/order-status-side-effects.service'
 
-export class OrderNotFoundError extends Error {
-  constructor(orderId: string) {
-    super(`訂單 ${orderId} 不存在`)
-    this.name = 'OrderNotFoundError'
+export class OrderConflictError extends Error {
+  constructor() {
+    super('訂單已被更新，請重新載入最新內容後再修改。')
   }
 }
 
@@ -49,18 +47,14 @@ export function buildNoStatusChangeNotificationResult(
 }
 
 export async function updateAdminOrderWithStatusEffects(
-  orderId: string,
+  previousOrder: AdminOrder,
   payload: UpdateOrderPayload
 ): Promise<UpdateAdminOrderWithStatusEffectsResult> {
-  const previousOrder = await findOrderById(orderId)
-  if (!previousOrder) {
-    throw new OrderNotFoundError(orderId)
-  }
-
-  const updatedOrder = await updateOrder(orderId, {
+  const updatedOrder = await updateOrder(previousOrder, {
     ...payload,
     updated_at: new Date().toISOString(),
   })
+  if (!updatedOrder) throw new OrderConflictError()
 
   const statusWasProvided = Object.prototype.hasOwnProperty.call(payload, 'status')
   if (!statusWasProvided || payload.status === undefined || previousOrder.status === updatedOrder.status) {
@@ -76,6 +70,7 @@ export async function updateAdminOrderWithStatusEffects(
     updatedOrder,
     notificationResult: await runOrderStatusSideEffects({
       orderId: updatedOrder.order_id,
+      checkoutSite: updatedOrder.checkout_site,
       customerName: updatedOrder.customer_name,
       phone: updatedOrder.phone,
       email: updatedOrder.email,

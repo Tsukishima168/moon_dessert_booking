@@ -119,6 +119,8 @@ export async function GET(request: NextRequest) {
         payment_method: 'line_pay',
         linepay_transaction_id: transactionId,
         payment_date: new Date().toISOString(),
+        // 後台用 updated_at 判斷畫面是否過期；付款也要更新，避免舊畫面蓋掉已付款。
+        updated_at: new Date().toISOString(),
       })
       .eq('order_id', orderId)
       .eq('checkout_site', SHOP_CHECKOUT_SITE)

@@ -202,12 +202,14 @@ export default function AdminSidebar() {
       </aside>
 
       {/* 手機版 - 頂部導航按鈕 */}
-      <div className="md:hidden sticky top-0 z-40 bg-moon-black border-b border-moon-border px-4 py-4 flex items-center justify-between">
+      <div className="md:hidden h-[60px] shrink-0 sticky top-0 z-40 bg-moon-black border-b border-moon-border px-4 py-2 flex items-center justify-between">
         <Link href="/admin" className="flex items-center gap-2">
           <span className="text-xl">🌙</span>
           <span className="font-bold text-moon-accent">管理後台</span>
         </Link>
         <button
+          aria-label={isMobileOpen ? '關閉後台選單' : '開啟後台選單'}
+          aria-expanded={isMobileOpen}
           onClick={() => setIsMobileOpen(!isMobileOpen)}
           className="p-2 hover:bg-moon-border transition"
         >
@@ -217,7 +219,7 @@ export default function AdminSidebar() {
 
       {/* 手機版 - 滑出菜單 */}
       {isMobileOpen && (
-        <div className="md:hidden fixed inset-0 top-[60px] z-30 bg-black/50" onClick={() => setIsMobileOpen(false)}>
+        <div className="md:hidden absolute inset-x-0 bottom-0 top-[60px] z-30 bg-black/50" onClick={() => setIsMobileOpen(false)}>
           <div
             className="absolute left-0 top-0 w-64 bg-moon-black border-r border-moon-border h-full overflow-y-auto flex flex-col"
             onClick={(e) => e.stopPropagation()}

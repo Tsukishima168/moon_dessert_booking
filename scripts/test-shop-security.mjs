@@ -613,3 +613,217 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   assert.equal(events.length, 3);
   console.log('PASS: checkout logout, stale profile, manual edits, duplicate callbacks, account mismatch.');
 }
+
+// 兩站店務使用同一個後台。以真正的 API、資料存取與通知程式搭配記憶體訂單測試。
+{
+  const order = (site, id, extra = {}) => ({
+    checkout_site: site, order_id: id, updated_at: null, status: 'pending', delivery_method: 'pickup',
+    email: 'guest@example.invalid', pickup_time: '2027-01-01 13:00', customer_name: '測試',
+    total_price: 375, final_price: 375, items: [], ...extra,
+  });
+  const rows = [
+    order('shop', 'S'), order('map', 'M', { pickup_time: '2027-01-01T14:00' }),
+    order('map', 'cancel', { status: 'cancelled' }), order('shop', 'done', { status: 'completed' }),
+    order('map', 'missing', { email: null }), order('shop', 'delivery', { delivery_method: 'delivery' }),
+    order('map', 'wrongday', { pickup_time: '2026-12-31' }), order('other', 'hidden'),
+    order('map', 'invalid', { email: 'a@example.invalid,b@example.invalid' }),
+  ];
+  let admin = false, settings = {}, syncs = 0;
+  const sent = [], discord = [], writes = [], logs = new Map();
+  let rejectShop = true, settingsUnavailable = false;
+  const db = { from(table) {
+    if (table === 'notification_logs') {
+      const criteria = {};
+      let changes;
+      return {
+        insert(row) {
+          if (logs.has(row.id)) return { error: { code: '23505' } };
+          logs.set(row.id, row);
+          return {};
+        },
+        eq(key, value) { criteria[key] = value; return this; },
+        select() { return this; },
+        update(data) { changes = data; return this; },
+        single() {
+          const row = logs.get(criteria.id);
+          if (!row || !Object.keys(criteria).every(k => row[k] === criteria[k])) return { data: null };
+          return { data: { ...Object.assign(row, changes) } };
+        },
+        maybeSingle() { return this.single(); },
+      };
+    }
+    assert.equal(table, 'orders');
+    let matches = rows, update;
+    const filters = {};
+    return {
+      select() { return this; }, order() { return this; },
+      range(start, end) { matches = matches.slice(start, end + 1); return this; },
+      in(key, values) { matches = matches.filter(r => values.includes(r[key])); return this; },
+      is(key, value) { return this.eq(key, value); },
+      eq(key, value) { filters[key] = value; matches = matches.filter(r => r[key] === value); return this; },
+      like(key, value) { matches = matches.filter(r => r[key].startsWith(value.slice(0, -1))); return this; },
+      update(payload) { update = payload; return this; },
+      maybeSingle() {
+        assert.ok(matches.length <= 1);
+        if (update) {
+          matches = matches.filter(r => Object.keys(filters).every(k => r[k] === filters[k]));
+          if (matches.length) writes.push(filters);
+          matches.forEach(r => Object.assign(r, update));
+        }
+        return { data: matches[0] ? { ...matches[0] } : null };
+      },
+      then(resolve) { resolve({ data: matches }); },
+    };
+  }};
+  const stubs = {
+    'next/server': { NextResponse: Response },
+    '@/app/api/admin/_utils/ensureAdmin': { ensureAdmin: async () => admin },
+    '@/lib/supabase-admin': { createAdminClient: () => db },
+    '@/src/repositories/settings.repository': { fetchBusinessSettings: async () => {
+      if (settingsUnavailable) throw new Error('offline');
+      return { notification_settings: settings };
+    } },
+    '@/src/repositories/notification-log.repository': { insertNotificationLog: async () => {} },
+    '@/lib/integrations/n8n': { syncOrderEventToN8n: async () => { syncs++; return true; } },
+    resend: { Resend: class {
+      emails = { send: async (payload, opts) => {
+        sent.push({ payload, key: opts?.idempotencyKey });
+        return rejectShop && opts?.idempotencyKey?.includes('/shop/') ? { error: { message: 'fixture' } } : { data: { id: 'ok' } };
+      } };
+    } },
+  };
+  const cache = new Map();
+  const source = path => load(path, stubs, { CRON_SECRET: 'test', RESEND_API_KEY: 'test',
+    RESEND_FROM_EMAIL: 'test@example.invalid', DISCORD_TOKEN: 'test' }, cache, {
+    Date: class extends Date { static now() { return Date.parse('2026-12-30T16:01:00Z'); } },
+    fetch: async (_, opts) => { discord.push(JSON.parse(opts.body).content); return { ok: true }; },
+  });
+  const list = source('app/api/admin/orders/route.ts');
+  const detail = source('app/api/admin/orders/[orderId]/route.ts');
+  const csv = source('app/api/admin/orders/export/route.ts');
+  const cron = source('app/api/cron/pickup-reminder/route.ts');
+  const query = search => ({ nextUrl: new URL('https://example.invalid/?' + search) });
+  const ctx = orderId => ({ params: Promise.resolve({ orderId }) });
+  const patch = (id, body) => detail.PATCH({ json: async () => body }, ctx(id));
+  assert.equal((await list.GET(query(''))).status, 401);
+  assert.equal((await csv.GET(query(''))).status, 401);
+  assert.equal((await patch('M', {status:'paid'})).status, 401);
+  admin = true;
+  assert.equal((await list.GET(query('site=other'))).status, 400);
+  assert.equal((await (await list.GET(query(''))).json()).data.length, rows.length - 1);
+  const page = await (await list.GET(query('limit=1&offset=1'))).json();
+  assert.equal(page.hasMore, true);
+  assert.equal(page.data[0].order_id, 'M');
+  const map = await (await list.GET(query('site=map&status=pending'))).json();
+  assert.deepEqual(map.data.map(r => r.order_id), ['M','missing','wrongday','invalid']);
+  assert.equal((await detail.GET({}, ctx('hidden'))).status, 404);
+  assert.equal((await patch('hidden', {status:'paid'})).status, 404);
+  assert.equal((await patch('M', {checkout_site:'shop'})).status, 400);
+  const result = await (await patch('M', {status:'ready'})).json();
+  assert.equal(result.data.final_price, 375);
+  assert.equal(result.data.status, 'ready');
+  assert.equal(result.data.checkout_site, 'map');
+  assert.deepEqual(writes, [{order_id:'M', checkout_site:'map', status:'pending', updated_at:null}]);
+  assert.equal((await patch('M', {expected_updated_at:null, status:'cancelled'})).status, 409);
+  // 店員畫面停在付款前，客人這時完成 LINE Pay：舊畫面不能再取消已付款訂單。
+  {
+    const paid = { checkout_site: 'shop', order_id: 'PAY', updated_at: null, status: 'pending', final_price: 375,
+      total_price: 375, items: [], linepay_transaction_id: 'tx', pickup_time: '2026-12-01 14:00', customer_name: '測試' };
+    rows.push(paid);
+    const paidRow = { select: () => paidRow, eq: () => paidRow,
+      single: async () => ({ data: paid, error: null }), maybeSingle: async () => ({ data: paid, error: null }) };
+    const confirmRoute = load('app/api/payment/linepay/confirm/route.ts', {
+      'next/server': next,
+      '@/lib/supabase-admin': { createAdminClient: () => ({ from: () => ({
+        ...paidRow,
+        update: data => { Object.assign(paid, data); return paidRow; },
+      }) }) },
+      '@/src/lib/site-url': { getPublicSiteUrl: () => 'https://shop.kiwimu.com' },
+      '@/lib/linepay': { getLinePayClient: () => ({ confirmPayment: async () => (
+        { returnCode: '0000', info: { transactionId: 'tx', orderId: 'PAY' } }) }) },
+      '@/src/services/order-status-side-effects.service': { runOrderStatusSideEffects: async () => {} },
+    }, env);
+    await confirmRoute.GET(request('/api/payment/linepay/confirm?orderId=PAY&transactionId=tx', 'GET'));
+    assert.equal(paid.status, 'paid');
+    assert.equal((await patch('PAY', { expected_updated_at: null, status: 'cancelled' })).status, 409);
+    assert.equal(paid.status, 'paid');
+    rows.splice(rows.indexOf(paid), 1);
+    console.log('PASS LINE Pay payment invalidates an open admin page.');
+  }
+  // 地圖未改過的 13:00 是系統預填，不能寫成約定時間。
+  {
+    const scope = source('src/lib/order-scope.ts');
+    assert.equal(scope.pickupTimeLabel('map', '2026-12-20 13:00'), '2026-12-20（時間待確認）');
+    assert.equal(scope.pickupTimeLabel('map', '2026-12-20 11:00'), '2026-12-20 11:00');
+    assert.equal(scope.pickupTimeLabel('map', '2026-12-20 13:00-14:00'), '2026-12-20 13:00-14:00');
+    assert.equal(scope.pickupTimeLabel('shop', '2026-12-20 13:00'), '2026-12-20 13:00');
+    const notify = source('lib/notifications.ts');
+    const before = [sent.length, discord.length];
+    const base = { checkoutSite: 'map', orderId: 'T', pickupTime: '2026-12-20 13:00' };
+    await notify.sendPickupReminderEmail({ ...base, to: 'guest@example.invalid' });
+    await notify.sendPickupReminderDiscord({ ...base, customerName: '測試', items: [] });
+    assert.doesNotMatch(sent.at(-1).payload.html, /13:00/);
+    assert.doesNotMatch(discord.at(-1), /13:00/);
+    assert.match(discord.at(-1), /試算表/);
+    sent.length = before[0]; discord.length = before[1];
+    console.log('PASS Map placeholder pickup time is never presented as an appointment.');
+  }
+  for (const bad of [{items:[]}, {items:[null]}, {discount_amount:-2}, {pickup_time:'2027-02-29 15:00'},
+    {pickup_time:'2027-01-01 15:00-12:00'}, {pickup_time:'2027-01-01 25:00'}]) {
+    assert.equal((await patch('M', bad)).status, 400);
+  }
+  assert.equal(writes.length, 1);
+  const race = await Promise.all(['first','second'].map(admin_notes =>
+    patch('wrongday', {expected_updated_at:null, admin_notes})));
+  assert.deepEqual(race.map(res => res.status).sort(), [200,409]);
+  assert.equal(syncs, 0);
+  assert.match(discord.at(-1), /map\.kiwimu\.com/);
+  const text = await (await csv.GET(query('site=map&status=ready'))).text();
+  assert.match(text, /checkout_site/);
+  assert.equal(text.split('\n').length, 2);
+  assert.match(text, /M,|"M",/);
+  assert.equal((await cron.GET(new Request('https://example.invalid'))).status, 401);
+  const run = async () => (await cron.GET(new Request('https://example.invalid', {headers:{authorization:'Bearer test'}}))).json();
+  sent.length = discord.length = 0;
+  settings = { pickup_reminder: { discord: false } };
+  assert.equal((await run()).results.emailSkipped, 5);
+  assert.equal(sent.length + discord.length, 0);
+  settings = { pickup_reminder: { discord: true, email: true } };
+  settingsUnavailable = true;
+  assert.equal((await run()).success, false);
+  assert.equal(sent.length + discord.length, 0);
+  settingsUnavailable = false;
+  const report = await run();
+  assert.equal(report.date, '2027-01-01');
+  assert.equal(report.success, false);
+  assert.deepEqual(report.results, { total:5, emailSent:1, emailFailed:1, emailSkipped:3,
+    discordSent:5, discordFailed:0, discordSkipped:0, pending:0 });
+  assert.deepEqual(sent.map(x => x.key), ['pickup/shop/S/2027-01-01', 'pickup/map/M/2027-01-01']);
+  assert.match(sent[1].payload.html, /2027-01-01 14:00/);
+  assert.equal(discord.filter(x => x.includes('map.kiwimu.com')).length, 3);
+  rejectShop = false;
+  const retry = await run();
+  assert.equal(retry.success, true);
+  assert.equal(retry.results.emailSent, 1);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[0].key, sent[2].key);
+  assert.equal(discord.length, 5);
+  assert.equal((await run()).results.emailSent, 0);
+  assert.equal(discord.length, 5);
+  logs.clear();
+  sent.length = discord.length = 0;
+  await Promise.all([run(), run()]);
+  assert.equal(discord.length, 5);
+  assert.equal(sent.length, 2);
+  assert.equal(logs.size, 7);
+  const unfinished = [...logs.values()].find(r => r.email_state === 'sent');
+  unfinished.email_state = 'pending';
+  assert.equal((await run()).results.pending, 1);
+  assert.equal(sent.length, 2);
+  console.log('PASS stale and concurrent edits, validation, concurrent reminders, partial retries, uncertain delivery');
+  for (let i = 0; i < 1001; i++) rows.push(order('map', 'bulk-' + i, { status: 'completed' }));
+  const bulk = await (await csv.GET(query('site=map&status=completed'))).text();
+  assert.equal(bulk.split('\n').length, 1002);
+  assert.match(bulk, /bulk-1000/);
+  console.log('PASS Map + Shop: admin scope, source filter, CSV, status, Taipei rollover, pickup reminder settings, retries and channel isolation.');
+}

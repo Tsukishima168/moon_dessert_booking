@@ -29,7 +29,8 @@ export type SendEmailResult =
 export async function sendEmailDetailed(
   to: string,
   subject: string,
-  html: string
+  html: string,
+  idempotencyKey?: string
 ): Promise<SendEmailResult> {
   if (!client) {
     console.warn('[sendEmail] RESEND_API_KEY 未設定，略過');
@@ -46,7 +47,7 @@ export async function sendEmailDetailed(
   const from = `${fromName} <${fromEmail}>`;
 
   try {
-    const { data, error } = await client.emails.send({ from, to, subject, html });
+    const { data, error } = await client.emails.send({ from, to, subject, html }, idempotencyKey ? { idempotencyKey } : undefined);
 
     if (error) {
       console.error('[sendEmail] 發送失敗:', error);
