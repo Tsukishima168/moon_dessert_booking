@@ -6,7 +6,6 @@ import type { OrderItem, PromoCodeValidation } from '@/lib/supabase'
 import { insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
 import { after } from 'next/server'
-import { isSeasonallyDisabledMenuItemName } from '@/src/lib/seasonal-menu'
 import { DAY_BLOCK_MESSAGE, getDayBlock } from '@/src/lib/business-days'
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
 import {
@@ -178,10 +177,6 @@ async function recalculateOrderPricing(items: OrderItem[]) {
   const canonicalItems: CanonicalOrderItem[] = items.map((item) => {
     if (!Number.isInteger(item.quantity) || item.quantity < 1) {
       throw new OrderValidationError(`商品「${item.name}」數量格式錯誤`)
-    }
-
-    if (isSeasonallyDisabledMenuItemName(item.name)) {
-      throw new OrderValidationError(`商品「${item.name}」目前已下架，請重新整理菜單`)
     }
 
     const compositeId = item.id || ''
