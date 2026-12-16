@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import AdminLoginGate from '@/components/AdminLoginGate';
 import AdminSidebar from '@/components/AdminSidebar';
+import { getAdminIdentity } from '@/app/api/admin/_utils/adminIdentity';
 import { ensureAdmin } from '@/app/api/admin/_utils/ensureAdmin';
 
 // 後台 SEO - 完全不被搜尋引擎索引
@@ -22,7 +23,7 @@ export default async function AdminLayout({
   const isAdmin = await ensureAdmin();
 
   if (!isAdmin) {
-    return <AdminLoginGate />;
+    return <AdminLoginGate identity={await getAdminIdentity()} />;
   }
 
   return (
