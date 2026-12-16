@@ -11,8 +11,8 @@ export function adminOrderSites(site: string | null): readonly AdminSite[] | nul
   return null
 }
 
-// 地圖下單只選日期，建單時一律補 13:00；真正的時間由門市在 LINE 約定。
-// 未改過的 13:00 不能當成約定時間顯示或寄給客人。
+// 地圖訂單單獨的 13:00 是客人沒選時間時的系統預填（2026-12 以前只能選日期），真正的時間由門市在 LINE 約定，
+// 不能當成約定時間顯示或寄給客人。客人自己選的時間會存成時段（13:00-14:00）。
 export function isPickupTimeUnconfirmed(site: string | undefined, pickupTime: string | null | undefined): boolean {
   return site === MAP_CHECKOUT_SITE && /^\d{4}-\d{2}-\d{2}[ T]13:00$/.test(pickupTime ?? '')
 }

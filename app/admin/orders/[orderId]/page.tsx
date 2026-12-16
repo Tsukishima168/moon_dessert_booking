@@ -348,7 +348,7 @@ export default function AdminOrderEditPage() {
           />
           {isPickupTimeUnconfirmed(order.checkout_site, order.pickup_time) && (
             <p className="mt-3 text-sm text-moon-text">
-              客人在地圖下單時只選日期，13:00 是系統預填。請依 LINE 或試算表的約定填入實際時間；若真的是 13:00，請一併填結束時間。
+              這筆地圖訂單沒有選取貨時間，13:00 是系統預填。請依 LINE 或試算表的約定填入實際時間；若真的是 13:00，請一併填結束時間。
             </p>
           )}
           <label className="block mt-3 text-sm text-moon-muted">
