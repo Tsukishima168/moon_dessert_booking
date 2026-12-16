@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Journey } from './Journey';
 import { Users, TrendingUp, DollarSign, MessageSquare, ChevronDown, ChevronUp, Download } from 'lucide-react';
 
 interface CustomerStats {
@@ -41,23 +42,31 @@ export default function CustomerAnalyticsPage() {
     const [customerCache, setCustomerCache] = useState<Record<string, CustomerDetail[]>>({});
     const [loadingCust, setLoadingCust]     = useState(false);
 
-    useEffect(() => { fetchAnalytics(); }, [timeRange]);
+    useEffect(() => {
+        const controller = new AbortController();
+        void fetchAnalytics(controller.signal);
+        return () => controller.abort();
+    }, [timeRange]);
 
-    const fetchAnalytics = async () => {
+    const fetchAnalytics = async (signal: AbortSignal) => {
         try {
             setLoading(true);
-            const res = await fetch(`/api/admin/customer-analytics?range=${timeRange}`);
+            const res = await fetch(`/api/admin/customer-analytics?range=${timeRange}`, { signal });
             if (!res.ok) throw new Error('Failed');
             const data = await res.json();
+            if (signal.aborted) return;
             setStats(data.stats);
             setSegments((data.segments || []).map((s: Omit<CustomerSegment, 'key'>, i: number) => ({
                 ...s,
                 key: SEGMENT_KEYS[i] ?? `seg_${i}`,
             })));
         } catch (err) {
+            if (signal.aborted) return;
+            setStats(null);
+            setSegments([]);
             console.error('載入分析錯誤:', err);
         } finally {
-            setLoading(false);
+            if (!signal.aborted) setLoading(false);
         }
     };
 
@@ -88,12 +97,12 @@ export default function CustomerAnalyticsPage() {
         <div className="min-h-screen bg-moon-black p-6">
             <div className="max-w-6xl mx-auto">
 
-                <div className="flex items-center justify-between mb-8">
+                <div className="flex flex-wrap gap-3 items-center justify-between mb-8">
                     <div>
                         <h1 className="text-2xl font-light text-moon-accent tracking-wider mb-2">👥 客戶分析</h1>
                         <p className="text-sm text-moon-muted">客戶行為分析、消費統計、分群管理</p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {(['7d', '30d', '90d', 'all'] as const).map(range => (
                             <button key={range} onClick={() => setTimeRange(range)}
                                 className={`px-4 py-2 text-xs tracking-wider border transition-colors ${timeRange === range ? 'border-moon-accent bg-moon-accent/10 text-moon-accent' : 'border-moon-border text-moon-muted hover:border-moon-muted'}`}>
@@ -106,6 +115,7 @@ export default function CustomerAnalyticsPage() {
                     </div>
                 </div>
 
+                <Journey range={timeRange} />
                 {stats && (<>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                         <div className="border border-moon-border bg-moon-dark/70 p-6 group hover:border-moon-accent/50 transition-colors">
