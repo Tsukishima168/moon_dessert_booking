@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:security": "node scripts/test-shop-security.mjs",
+    "test:security": "node scripts/test-shop-security.mjs && node scripts/test-admin-login.mjs",
     "test:promotions": "node scripts/test-shop-promotions.mjs",
     "test:promotions:db": "python3 scripts/test-shop-promotions-db.py",
     "test:store-gacha:db": "python3 scripts/test-store-gacha-db.py",
