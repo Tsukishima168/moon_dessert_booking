@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureAdmin } from '../../_utils/ensureAdmin';
-import { findOrderById, type UpdateOrderPayload } from '@/src/repositories/order.repository';
-import { updateAdminOrderWithStatusEffects } from '@/src/services/order-status-transition.service';
+import { findAdminOrderById, type UpdateOrderPayload } from '@/src/repositories/order.repository';
+import { OrderConflictError, updateAdminOrderWithStatusEffects } from '@/src/services/order-status-transition.service';
 
 const ALLOWED_STATUS = ['pending', 'paid', 'ready', 'completed', 'cancelled'];
 const ALLOWED_PAYMENT_METHOD = ['cash', 'transfer', 'line_pay'];
@@ -17,15 +17,15 @@ function parseNumber(value: unknown, fallback: number): number {
 
 // GET /api/admin/orders/[orderId]
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  if (!(await ensureAdmin())) {
+  if (!(await ensureAdmin(request))) {
     return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
   }
   try {
     const { orderId } = await params;
-    const order = await findOrderById(orderId);
+    const order = await findAdminOrderById(orderId);
     if (!order) {
       return NextResponse.json({ success: false, message: '訂單不存在' }, { status: 404 });
     }
@@ -47,12 +47,38 @@ export async function PATCH(
   }
 
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ success: false, message: '無效的訂單資料' }, { status: 400 });
+    }
     const { orderId } = await params;
-    const existingOrder = await findOrderById(orderId);
+    const existingOrder = await findAdminOrderById(orderId);
 
     if (!existingOrder) {
       return NextResponse.json({ success: false, message: '訂單不存在' }, { status: 404 });
+    }
+
+    if ('expected_updated_at' in body && body.expected_updated_at !== (existingOrder.updated_at ?? null)) {
+      throw new OrderConflictError();
+    }
+    if ('pickup_time' in body) {
+      const time = body.pickup_time;
+      const date = typeof time === 'string' && /^\d{4}-\d{2}-\d{2}(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?:-(?:[01]\d|2[0-3]):[0-5]\d)?)?$/.test(time)
+        ? new Date(time.slice(0, 10)) : null;
+      if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== time.slice(0, 10)
+        || (time.length === 22 && time.slice(17) <= time.slice(11, 16))) {
+        return NextResponse.json({ success: false, message: '請確認取貨日期和時間。' }, { status: 400 });
+      }
+    }
+    if ('items' in body && (!Array.isArray(body.items) || !body.items.length || body.items.some(
+      (item: Record<string, unknown>) => !item || typeof item.name !== 'string' || !item.name.trim()
+        || typeof item.quantity !== 'number' || !Number.isSafeInteger(item.quantity) || item.quantity < 1
+        || typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price < 0
+    ))) {
+      return NextResponse.json({ success: false, message: '請確認品項、數量和單價。' }, { status: 400 });
+    }
+    if ('discount_amount' in body && (!Number.isFinite(body.discount_amount) || body.discount_amount < 0)) {
+      return NextResponse.json({ success: false, message: '折扣金額無效。' }, { status: 400 });
     }
 
     // 驗證 status（若傳入）
@@ -86,40 +112,46 @@ export async function PATCH(
       );
     }
 
-    const nextItems = Array.isArray(payload.items)
-      ? payload.items
-      : Array.isArray(existingOrder.items)
-        ? existingOrder.items
-        : [];
-    const nextDiscountAmount = parseNumber(
-      payload.discount_amount,
-      existingOrder.discount_amount ?? 0
-    );
-    const nextOriginalPrice = nextItems.reduce((sum, item) => {
-      const price = parseNumber((item as { price?: unknown }).price, 0);
-      const quantity = parseNumber((item as { quantity?: unknown }).quantity, 0);
-      return sum + price * quantity;
-    }, 0);
-    const nextFinalPrice = Math.max(
-      0,
-      nextOriginalPrice - nextDiscountAmount + (existingOrder.delivery_fee ?? 0)
-    );
+    // 只改狀態或備註，不要重算舊訂單的金額。
+    if ('items' in payload || 'discount_amount' in payload) {
+      const nextItems = Array.isArray(payload.items)
+        ? payload.items
+        : Array.isArray(existingOrder.items)
+          ? existingOrder.items
+          : [];
+      const nextDiscountAmount = parseNumber(
+        payload.discount_amount,
+        existingOrder.discount_amount ?? 0
+      );
+      const nextOriginalPrice = nextItems.reduce((sum, item) => {
+        const price = parseNumber((item as { price?: unknown }).price, 0);
+        const quantity = parseNumber((item as { quantity?: unknown }).quantity, 0);
+        return sum + price * quantity;
+      }, 0);
+      const nextFinalPrice = Math.max(
+        0,
+        nextOriginalPrice - nextDiscountAmount + (existingOrder.delivery_fee ?? 0)
+      );
 
-    payload.original_price = nextOriginalPrice;
-    payload.final_price = nextFinalPrice;
-    payload.total_price = nextFinalPrice;
+      payload.original_price = nextOriginalPrice;
+      payload.final_price = nextFinalPrice;
+      payload.total_price = nextFinalPrice;
+    }
 
     if (Object.keys(payload).length === 0) {
       return NextResponse.json({ success: false, message: '沒有要更新的欄位' }, { status: 400 });
     }
 
     const { updatedOrder, notificationResult } = await updateAdminOrderWithStatusEffects(
-      orderId,
+      existingOrder,
       payload as UpdateOrderPayload
     );
 
     return NextResponse.json({ success: true, data: updatedOrder, notification: notificationResult });
   } catch (error) {
+    if (error instanceof OrderConflictError) {
+      return NextResponse.json({ success: false, message: error.message }, { status: 409 });
+    }
     console.error('更新訂單錯誤:', error);
     return NextResponse.json({ success: false, message: '更新失敗' }, { status: 500 });
   }

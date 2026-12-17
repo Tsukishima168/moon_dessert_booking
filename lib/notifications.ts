@@ -1,7 +1,8 @@
 import { OrderItem } from './supabase';
 import { createAdminClient } from './supabase-admin';
-import { sendEmail } from './email/resend';
+import { sendEmail, sendEmailDetailed } from './email/resend';
 import { escapeEmailText, renderEmailTextTemplate } from './email/html';
+import { pickupTimeLabel } from '@/src/lib/order-scope';
 import { orderReadyTemplate } from './email/templates/order-ready';
 import { orderCancelledTemplate } from './email/templates/order-cancelled';
 import { fetchBusinessSettings } from '@/src/repositories/settings.repository';
@@ -48,7 +49,7 @@ export function isDiscordConfigured(): boolean {
   return !!(process.env.DISCORD_TOKEN || process.env.DISCORD_WEBHOOK_URL);
 }
 
-export async function sendDiscordNotify(message: string, embed?: unknown): Promise<boolean> {
+export async function sendDiscordNotify(message: string, embed?: unknown, checkoutSite?: string): Promise<boolean> {
   const botToken = process.env.DISCORD_TOKEN;
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
   if (!botToken && !webhookUrl) {
@@ -56,11 +57,11 @@ export async function sendDiscordNotify(message: string, embed?: unknown): Promi
     return false;
   }
 
-  // 來源標籤：在共用頻道中標明這則訊息來自 shop
+  // 在共用頻道標明實際訂單來源。
   // allowed_mentions.parse=[]：訊息內含顧客姓名等使用者輸入，一律不解析任何提及
   //（@everyone / @here / 角色 / 使用者），bot 與 webhook 兩條路徑共用此 payload。
   const payload: Record<string, unknown> = {
-    content: `〔🛍️ ${DISCORD_SOURCE_LABEL}〕\n${message}`,
+    content: `〔${checkoutSite === 'map' ? '地圖 map.kiwimu.com' : '🛍️ ' + DISCORD_SOURCE_LABEL}〕\n${message}`,
     allowed_mentions: { parse: [] },
   };
   if (embed) payload.embeds = [embed];
@@ -196,6 +197,7 @@ export async function sendOrderStatusNotification(data: {
   orderId: string; customerName: string; oldStatus: string; newStatus: string;
   email?: string; phone?: string; pickupTime?: string; deliveryMethod?: string;
   items?: OrderItem[];
+  checkoutSite?: string;
   manual?: boolean;
   selectedChannels?: StatusNotificationChannel[];
 }): Promise<OrderStatusNotificationResult> {
@@ -218,7 +220,7 @@ export async function sendOrderStatusNotification(data: {
     : `🔄 訂單狀態更新: ${data.orderId}\n${data.customerName} 的訂單從 ${data.oldStatus} 變更為 **${data.newStatus}**`;
   const discordConfigured = isDiscordConfigured();
   const discord = shouldSendDiscord && discordConfigured
-    ? await sendDiscordNotify(msg)
+    ? await sendDiscordNotify(msg, undefined, data.checkoutSite)
     : false;
   const discordResult: NotificationDeliveryResult = !shouldSendDiscord
     ? {
@@ -269,7 +271,7 @@ export async function sendOrderStatusNotification(data: {
     };
   }
 
-  if (!data.email) {
+  if (!data.email || !isOrderMailbox(data.email)) {
     return {
       success: discordResult.state !== 'failed',
       discord: discordResult,
@@ -358,17 +360,29 @@ export async function sendOrderStatusNotification(data: {
   }
 }
 
-export async function sendPickupReminderEmail(_data: unknown): Promise<boolean> {
-  return false;
+export function isOrderMailbox(value: string): boolean {
+  return /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(value);
 }
 
-export async function sendPickupReminderLineNotify(data: {
-  orderId: string; customerName: string; phone?: string; pickupTime: string;
+export async function sendPickupReminderEmail(data: {
+  to: string; orderId: string; pickupTime: string; checkoutSite: string;
+}): Promise<boolean> {
+  const time = escapeEmailText(pickupTimeLabel(data.checkoutSite, data.pickupTime, '時間以 LINE 與門市約定為準'));
+  const html = `<h1>月島甜點｜明日取貨提醒</h1>
+    <p>明天是您預約來店取甜點的日子。</p>
+    <p>預約時間（台灣時間） <strong>${time}</strong></p>
+    <p>訂單編號 ${escapeEmailText(data.orderId)}</p>
+    <p>若已與門市更改時間或取消，請以門市最後確認的安排為準。</p>`;
+  const key = `pickup/${data.checkoutSite}/${data.orderId}/${data.pickupTime.slice(0, 10)}`;
+  return (await sendEmailDetailed(data.to, '月島甜點｜明日取貨提醒', html, key)).ok;
+}
+
+export async function sendPickupReminderDiscord(data: {
+  checkoutSite: string; orderId: string; customerName: string; phone?: string; pickupTime: string;
   items: { name: string; quantity: number; variant_name?: string }[]; deliveryMethod?: string;
 }): Promise<boolean> {
-  const ns = await getNotificationSettings();
-  if (!ns.pickup_reminder.discord) return false;
-  const itemsList = (data.items || []).map(formatDiscordItemLine).join('\n');
-  const message = `📦 明日取貨提醒\n訂單: ${data.orderId}\n客戶: ${data.customerName}\n電話: ${data.phone || '-'}\n時間: ${data.pickupTime}\n\n${itemsList}`;
-  return sendDiscordNotify(message);
+  const itemsList = data.items.map(formatDiscordItemLine).join('\n');
+  const kind = data.deliveryMethod === 'delivery' ? '配送' : '取貨';
+  const message = `📦 明日${kind}提醒\n訂單: ${data.orderId}\n客戶: ${data.customerName}\n電話: ${data.phone || '-'}\n時間: ${pickupTimeLabel(data.checkoutSite, data.pickupTime, '時間請看訂單試算表')}\n\n${itemsList}\n\n付款、改期與取消以訂單試算表為準。`;
+  return sendDiscordNotify(message, undefined, data.checkoutSite);
 }

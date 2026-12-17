@@ -222,6 +222,7 @@ export async function POST(request: NextRequest) {
       .update({
         payment_method: 'line_pay',
         linepay_transaction_id: result.info.transactionId,
+        updated_at: new Date().toISOString(),
       })
       .eq('order_id', orderId)
       .eq('checkout_site', SHOP_CHECKOUT_SITE)

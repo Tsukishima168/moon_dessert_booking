@@ -52,7 +52,7 @@ export interface OrderRules {
 export interface NotificationSettings {
   order_created: { discord: boolean }
   order_status: { discord: boolean; email: boolean }
-  pickup_reminder: { discord: boolean }
+  pickup_reminder: { discord: boolean; email: boolean }
 }
 
 export interface BusinessHours {
@@ -171,7 +171,7 @@ export async function getNotificationSettings(pre?: SettingsMap): Promise<Notifi
   return {
     order_created: { discord: bool(created.discord, true) },
     order_status: { discord: bool(status.discord, true), email: bool(status.email, true) },
-    pickup_reminder: { discord: bool(pickup.discord, true) },
+    pickup_reminder: { discord: bool(pickup.discord, true), email: bool(pickup.email, false) },
   }
 }
 

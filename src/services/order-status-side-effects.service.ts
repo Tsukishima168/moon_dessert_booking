@@ -5,11 +5,13 @@ import {
 } from '@/lib/notifications'
 import { syncOrderEventToN8n } from '@/lib/integrations/n8n'
 import type { OrderItem } from '@/lib/supabase'
+import { pickupTimeLabel } from '@/src/lib/order-scope'
 import { insertNotificationLog } from '@/src/repositories/notification-log.repository'
 
 export type NotificationRetryTarget = 'all' | 'email' | 'discord' | 'n8n'
 
 export interface OrderStatusSideEffectsInput {
+  checkoutSite?: string
   orderId: string
   customerName: string
   phone: string
@@ -87,17 +89,18 @@ async function sendStatusNotifications(
   }
 
   return sendOrderStatusNotification({
+    checkoutSite: input.checkoutSite,
     orderId: input.orderId,
     customerName: input.customerName,
     oldStatus: input.previousStatus,
     newStatus: input.currentStatus,
     email: input.email ?? undefined,
     phone: input.phone,
-    pickupTime: input.pickupTime,
+    pickupTime: pickupTimeLabel(input.checkoutSite, input.pickupTime, '時間以 LINE 與門市約定為準'),
     deliveryMethod: input.deliveryMethod ?? undefined,
     items: normalizeItems(input.items),
     manual: input.triggerMode === 'manual_retry',
-    selectedChannels: extractNotificationChannels(input.requestedChannel),
+    selectedChannels: input.triggerMode === 'manual_retry' ? extractNotificationChannels(input.requestedChannel) : undefined,
   })
 }
 
@@ -112,7 +115,9 @@ export async function runOrderStatusSideEffects(
   const notificationResult = await sendStatusNotifications(input)
 
   let n8n: ChannelResult = buildSkipped(baseSkipped)
-  if (input.requestedChannel === 'all' || input.requestedChannel === 'n8n') {
+  if (input.checkoutSite === 'map') {
+    n8n = buildSkipped('地圖訂單不傳送至商城專用的 n8n 流程')
+  } else if (input.requestedChannel === 'all' || input.requestedChannel === 'n8n') {
     const n8nSent = await syncOrderEventToN8n('order.status_updated', {
       order_id: input.orderId,
       status: input.currentStatus,

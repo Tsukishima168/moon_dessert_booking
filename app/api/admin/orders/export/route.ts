@@ -1,8 +1,8 @@
+import { adminOrderSites } from '@/src/lib/order-scope'
 import { NextRequest, NextResponse } from 'next/server'
 import { ensureAdmin } from '../../_utils/ensureAdmin'
 import { csvEscape } from '@/src/lib/csv-cell'
 import { createAdminClient } from '@/lib/supabase-admin'
-import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
 
 interface ExportOrderItem {
   name: string
@@ -12,6 +12,7 @@ interface ExportOrderItem {
 }
 
 interface ExportOrder {
+  checkout_site: string
   order_id: string
   created_at: string
   customer_name: string
@@ -43,31 +44,38 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = request.nextUrl
+    const sites = adminOrderSites(searchParams.get('site'))
+    if (!sites) return NextResponse.json({ success: false, message: '無效訂單來源' }, { status: 400 })
     const status = searchParams.get('status')
     const dateFrom = searchParams.get('date_from')
     const dateTo = searchParams.get('date_to')
 
     const adminClient = createAdminClient()
-    let query = adminClient
-      .from('orders')
-      .select('order_id, created_at, customer_name, phone, pickup_time, status, items, final_price, total_price, payment_method, admin_notes')
-      .eq('checkout_site', SHOP_CHECKOUT_SITE)
-      .order('created_at', { ascending: false })
+    const orders: ExportOrder[] = []
+    const batch = 500
+    for (let offset = 0; ; offset += batch) {
+      let query = adminClient
+        .from('orders')
+        .select('checkout_site, order_id, created_at, customer_name, phone, pickup_time, status, items, final_price, total_price, payment_method, admin_notes')
+        .in('checkout_site', sites)
+        .order('created_at', { ascending: false })
+        .order('order_id', { ascending: false })
 
-    if (status && status !== 'all') {
-      query = query.eq('status', status)
-    }
-    if (dateFrom) {
-      query = query.gte('created_at', dateFrom)
-    }
-    if (dateTo) {
-      query = query.lte('created_at', `${dateTo}T23:59:59`)
-    }
+      if (status && status !== 'all') {
+        query = query.eq('status', status)
+      }
+      if (dateFrom) {
+        query = query.gte('created_at', dateFrom)
+      }
+      if (dateTo) {
+        query = query.lte('created_at', `${dateTo}T23:59:59`)
+      }
 
-    const { data, error } = await query
-    if (error) throw error
-
-    const orders = (data || []) as ExportOrder[]
+      const { data, error } = await query.range(offset, offset + batch - 1)
+      if (error) throw error
+      orders.push(...(data || []) as ExportOrder[])
+      if (!data || data.length < batch) break
+    }
 
     const csvHeaders = [
       'order_id',
@@ -80,6 +88,7 @@ export async function GET(request: NextRequest) {
       'total_amount',
       'payment_method',
       'admin_notes',
+      'checkout_site',
     ]
 
     const rows = orders.map(o => [
@@ -93,6 +102,7 @@ export async function GET(request: NextRequest) {
       csvEscape(o.final_price ?? o.total_price ?? 0),
       csvEscape(o.payment_method),
       csvEscape(o.admin_notes),
+      csvEscape(o.checkout_site),
     ])
 
     const csv = '\uFEFF' + [csvHeaders.join(','), ...rows.map(r => r.join(','))].join('\n')
@@ -101,6 +111,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
+        'Cache-Control': 'private, no-store',
         'Content-Disposition': 'attachment; filename="orders_export.csv"',
       },
     })

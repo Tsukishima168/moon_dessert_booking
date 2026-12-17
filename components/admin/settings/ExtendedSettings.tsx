@@ -401,8 +401,13 @@ function NotificationSection({
         <div className="border-t border-moon-border/40 pt-4">
           <p className="text-sm text-moon-text mb-2">取貨提醒</p>
           <Toggle
+            checked={f.pickup_reminder.email}
+            onChange={(v) => setF((p) => ({ ...p, pickup_reminder: { ...p.pickup_reminder, email: v } }))}
+            label="前一天晚上 8 點寄信提醒到店取貨（地圖與商城）"
+          />
+          <Toggle
             checked={f.pickup_reminder.discord}
-            onChange={(v) => setF((p) => ({ ...p, pickup_reminder: { discord: v } }))}
+            onChange={(v) => setF((p) => ({ ...p, pickup_reminder: { ...p.pickup_reminder, discord: v } }))}
             label="Discord 通知店家"
           />
         </div>
