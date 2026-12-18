@@ -15,6 +15,12 @@ export const LEGACY_PRODUCTION_ALIASES = [
   'moonmoon-gacha.vercel.app',
 ];
 
+/** 送進 GA4 page_location／landing_url 前要拿掉的參數：站內追蹤欄位、內部標記、可能含個資或一次性憑證的鍵。utm_* 保留。 */
+export const PAGE_LOCATION_DROP_PARAMS = [
+  'from', 'source', 'source_site', 'origin_path', 'entry_surface', 'destination_type', 'kw_internal',
+  'email', 'phone', 'tel', 'name', 'token', 'code', 'claim', 'order', 'order_id', 'orderId', 'transactionId', 'session', 'access_token',
+];
+
 export function isProductionHost(hostname: string): boolean {
   if (hostname === 'kiwimu.com' || hostname.endsWith('.kiwimu.com')) return true;
   return LEGACY_PRODUCTION_ALIASES.includes(hostname);
@@ -46,11 +52,44 @@ window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
   var ok = ${enabledInThisBuild ? 'true' : 'false'} && (h === 'kiwimu.com' || h.slice(-11) === '.kiwimu.com' || aliases.indexOf(h) !== -1);
   window.__KW_GA_ENABLED = ok;
   if (ok) {
-    var config = { page_path: window.location.pathname };
+    // page_location：下一段 head script 會把 utm_* 從網址拿掉，GA4 若讀當下網址，
+    // LINE／IG 來的客人會被算成直接進站（2026-12-18 審查實測）。這裡先用原始網址組好：
+    // 保留路徑與一般參數，站內追蹤參數（from 等）不送，可能含個資或一次性憑證的參數一律不送。
+    var config = { page_location: buildPageLocation() };
     var entryFrom = resolveEntryFrom();
     if (entryFrom) config.entry_from = entryFrom;
+    // 從 LINE Pay 付款頁、Google／LINE 登入頁回來時，不把它們當成新來源。
+    try {
+      var refHost = document.referrer ? new URL(document.referrer).hostname : '';
+      if (/(^|\.)(web-pay\.line\.me|sandbox-web-pay\.line\.me|access\.line\.me|accounts\.google\.com|accounts\.google\.com\.tw)$/.test(refHost)) config.ignore_referrer = true;
+    } catch (e) {}
     window.gtag('js', new Date());
+    // MBTI 類型（kw_attr，kiwimu 測驗完成時寫入）設成使用者屬性；只有 16 型代碼。
+    try {
+      var attrMatch = /(?:^|; )kw_attr=([^;]*)/.exec(document.cookie);
+      var mbti = attrMatch ? JSON.parse(decodeURIComponent(attrMatch[1])).mbti : '';
+      if (typeof mbti === 'string' && /^[EI][NS][TF][JP](-[AT])?$/.test(mbti)) window.gtag('set', 'user_properties', { mbti_type: mbti.slice(0, 4), mbti_variant: mbti });
+    } catch (e) {}
+    // 自己人的裝置：?kw_internal=1 記住（五站共用 cookie 兩年），?kw_internal=0 取消；GA4 內部流量篩選排除。
+    try {
+      var internalFlag = new URLSearchParams(window.__SHOP_INITIAL_SEARCH__ || window.location.search).get('kw_internal');
+      if (internalFlag === '1') document.cookie = 'kw_internal=1; domain=.kiwimu.com; path=/; max-age=63072000; SameSite=Lax; Secure';
+      if (internalFlag === '0') document.cookie = 'kw_internal=; domain=.kiwimu.com; path=/; max-age=0; SameSite=Lax; Secure';
+      if (/(?:^|; )kw_internal=1(?:;|$)/.test(document.cookie)) window.gtag('set', { traffic_type: 'internal' });
+    } catch (e) {}
     window.gtag('config', ${JSON.stringify(GA_ID)}, config);
+  }
+
+  function buildPageLocation() {
+    try {
+      var url = new URL(window.location.href);
+      url.hash = '';
+      var drop = ${JSON.stringify(PAGE_LOCATION_DROP_PARAMS)};
+      drop.forEach(function (key) { url.searchParams.delete(key); });
+      return url.toString();
+    } catch (e) {
+      return window.location.origin + window.location.pathname;
+    }
   }
 
   function clampFrom(value) {

@@ -625,8 +625,12 @@ export default function EmailTemplatesPage() {
                                             <p className="text-gray-900 font-semibold">{previewSubject}</p>
                                         </div>
                                     )}
-                                    <div
-                                        dangerouslySetInnerHTML={{ __html: previewHtml || '<p style="padding:20px;color:#666;">無內容</p>' }}
+                                    {/* 預覽放進沙盒 iframe：模板 HTML 不在後台同源執行（不能跑 script、讀 cookie、呼叫後台 API）。 */}
+                                    <iframe
+                                        title="信件預覽"
+                                        sandbox=""
+                                        srcDoc={previewHtml || '<p style="padding:20px;color:#666;">無內容</p>'}
+                                        className="w-full min-h-[480px] border-0 bg-white"
                                     />
                                 </div>
                             </div>
