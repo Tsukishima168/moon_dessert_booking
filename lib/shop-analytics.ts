@@ -1,3 +1,4 @@
+import { PAGE_LOCATION_DROP_PARAMS } from '@/lib/ga-hosts';
 import { readKwAttrCookie } from '@/src/lib/attribution';
 
 export const SHOP_ANALYTICS_SITE_ID = 'shop';
@@ -105,7 +106,7 @@ export function getShopAnalyticsContext(attribution: ShopAttribution = readShopA
       utm_campaign: attribution.utm_campaign,
       utm_content: attribution.utm_content,
       utm_term: attribution.utm_term,
-      landing_url: attribution.landing_url,
+      landing_url: scrubLandingUrl(attribution.landing_url),
     }),
   };
 }
@@ -126,10 +127,10 @@ export function trackShopEvent(
   // so callers like the purchase dedupe don't mark the event as tracked.
   if (window.__KW_GA_ENABLED !== true) return false;
 
-  window.gtag('event', eventName, {
+  window.gtag('event', eventName, renameReservedTrafficKeys({
     ...getShopAnalyticsContext(attribution),
     ...params,
-  });
+  }));
   return true;
 }
 
@@ -154,5 +155,35 @@ export function markPurchaseTracked(transactionId: string): void {
     window.sessionStorage.setItem(`${PURCHASE_TRACKED_STORAGE_PREFIX}${transactionId}`, '1');
   } catch {
     // sessionStorage 不可用時直接放棄記錄，事件本身仍已送出，不影響追蹤。
+  }
+}
+
+// GA4 會把事件上的 source／medium／campaign 等欄位當成「流量來源」，整個工作階段的來源會被改掉
+// （其他四站 12/18 已修）。送出前改名成 trigger_*，其他欄位原樣保留。
+const RESERVED_TRAFFIC_KEYS: Record<string, string> = {
+  source: 'trigger_source',
+  medium: 'trigger_medium',
+  campaign: 'trigger_campaign',
+  campaign_id: 'trigger_campaign_id',
+  term: 'trigger_term',
+  content: 'trigger_content',
+};
+
+export function renameReservedTrafficKeys(params: Record<string, unknown>): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params)) safe[RESERVED_TRAFFIC_KEYS[key] ?? key] = value;
+  return safe;
+}
+
+/** landing_url 送進 GA 前只留網域＋路徑＋一般參數；個資、一次性憑證、站內追蹤鍵一律拿掉。 */
+export function scrubLandingUrl(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    for (const key of PAGE_LOCATION_DROP_PARAMS) url.searchParams.delete(key);
+    return url.toString();
+  } catch {
+    return undefined;
   }
 }
