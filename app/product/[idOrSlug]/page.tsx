@@ -107,24 +107,84 @@ export default async function ProductPage({ params }: ProductPageParams) {
       ? 'https://schema.org/InStoreOnly'
       : 'https://schema.org/InStock';
 
+  const categoryDisplayName = productCategoryLabel(item.category, item.category);
+  const effectiveLeadDays =
+    typeof item.lead_time_days === 'number' && Number.isInteger(item.lead_time_days) && item.lead_time_days > 0
+      ? item.lead_time_days
+      : 3;
+
+  const productFaqs = [
+    {
+      question: `「${item.name}」需要提前幾天預訂？怎麼取貨？`,
+      answer: isStoreSupplied
+        ? '此品項僅於台南市安南區本原街一段97巷168號門市現場供應，不開放線上預訂。營業時間：週一公休，週二至五 13:00–18:00，週六 11:00–19:00，週日 11:00–18:00。'
+        : `目前線上預訂最快 ${effectiveLeadDays} 天後可取貨（不含公休與額滿日），取貨地點為台南市安南區本原街一段97巷168號（果菜市場後面），實際可選日期與時段以結帳頁為準。`,
+    },
+    {
+      question: `「${item.name}」可以宅配或門市自取嗎？`,
+      answer: isStoreSupplied
+        ? '僅供店內現場飲用／外帶，未提供宅配。'
+        : isPickupOnly
+          ? '此品項目前僅提供台南門市自取，無法宅配。詳細配送規範請見「取貨與配送」頁。'
+          : deliverySettings.delivery_available
+            ? '提供台南門市自取，並支援依結帳頁開放時段安排宅配；實際配送規則與運費請見「取貨與配送」頁。'
+            : '目前以台南門市自取為主，宅配服務依結帳頁與「取貨與配送」頁最新公告為準。',
+    },
+    {
+      question: `想確認「${item.name}」的過敏原、保存方式或退換貨規定？`,
+      answer: [
+        item.storage_info ? `保存方式：${item.storage_info}。` : null,
+        item.allergens && item.allergens.length > 0 ? `已知過敏原：${item.allergens.join('、')}。` : null,
+        '若需進一步確認過敏原、客製或取貨異動，請加 LINE 官方帳號 @931cxefd 詢問；退換貨規則請參閱本站「退換貨說明」頁。',
+      ]
+        .filter(Boolean)
+        .join(''),
+    },
+  ];
+
   const productSchema = {
     '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: item.name,
-    ...(galleryImages.length > 0 ? { image: galleryImages } : {}),
-    ...(item.description ? { description: item.description } : {}),
-    brand: { '@type': 'Brand', name: SITE_NAME },
-    // 門市限定（沒有可線上訂購的價格）不輸出 offers，避免搜尋結果出現 $0。
-    ...(minPrice !== null ? {
-      offers: {
-        '@type': 'Offer',
-        url: productUrl,
-        price: minPrice,
-        priceCurrency: 'TWD',
-        availability,
-        ...(item.available_until ? { priceValidUntil: item.available_until.slice(0, 10) } : {}),
+    '@graph': [
+      {
+        '@type': 'Product',
+        '@id': `${productUrl}#product`,
+        name: item.name,
+        ...(galleryImages.length > 0 ? { image: galleryImages } : {}),
+        ...(item.description ? { description: item.description } : {}),
+        ...(item.size_info ? { size: item.size_info } : {}),
+        category: categoryDisplayName,
+        brand: { '@type': 'Brand', name: SITE_NAME },
+        // 門市限定（沒有可線上訂購的價格）不輸出 offers，避免搜尋結果出現 $0。
+        ...(minPrice !== null ? {
+          offers: {
+            '@type': 'Offer',
+            url: productUrl,
+            price: minPrice,
+            priceCurrency: 'TWD',
+            availability,
+            ...(item.available_until ? { priceValidUntil: item.available_until.slice(0, 10) } : {}),
+          },
+        } : {}),
       },
-    } : {}),
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${productUrl}#breadcrumb`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: '月島甜點預訂', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: categoryDisplayName, item: `${SITE_URL}/#category-${item.category}` },
+          { '@type': 'ListItem', position: 3, name: item.name, item: productUrl },
+        ],
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${productUrl}#faq`,
+        mainEntity: productFaqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+        })),
+      },
+    ],
   };
 
   return (
@@ -296,6 +356,41 @@ export default async function ProductPage({ params }: ProductPageParams) {
           </div>
         </section>
       )}
+
+      {/* 商品常見問題（與 FAQPage JSON-LD 同步，僅寫已確認事實） */}
+      <section className="border-b border-moon-border/40">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 brand-section">
+          <SectionHeading className="mb-8 sm:mb-10" title="預訂與取貨常見問題" />
+          <div className="max-w-2xl mx-auto space-y-3">
+            {productFaqs.map((faq) => (
+              <details
+                key={faq.question}
+                className="border border-moon-border/60 bg-moon-dark/40 px-5 py-4"
+              >
+                <summary className="cursor-pointer text-sm font-medium text-moon-text leading-relaxed">
+                  {faq.question}
+                </summary>
+                <p className="brand-body text-sm text-moon-muted mt-3 leading-relaxed">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+            <p className="text-xs text-moon-muted pt-2 flex flex-wrap gap-4">
+              <Link href="/shipping" className="underline hover:text-moon-accent">取貨與配送說明</Link>
+              <Link href="/refund" className="underline hover:text-moon-accent">退換貨說明</Link>
+              <Link href="/faq" className="underline hover:text-moon-accent">全部常見問題</Link>
+              <a
+                href="https://line.me/R/ti/p/@931cxefd"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-moon-accent"
+              >
+                LINE@ @931cxefd 詢問
+              </a>
+            </p>
+          </div>
+        </div>
+      </section>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-center">
         <Link

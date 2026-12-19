@@ -27,7 +27,7 @@ const siteConfig = {
   image: shopLogo,
 };
 
-const publicStorePhone = process.env.NEXT_PUBLIC_STORE_PHONE;
+const publicStorePhone = process.env.NEXT_PUBLIC_STORE_PHONE || '+886-6-247-5468';
 
 // 五站共用同一個店家實體代號（以 map 為準），搜尋引擎才會認成同一家店。
 const storeEntityId = 'https://map.kiwimu.com/#moonmoon';
@@ -39,7 +39,7 @@ const structuredData = {
       '@type': 'Bakery',
       '@id': storeEntityId,
       name: 'Moon Moon 月島甜點',
-      alternateName: ['月島甜點店', 'MOON MOON'],
+      alternateName: ['MOON MOON DESSERT 月島甜點咖啡店', '月島甜點店', 'MOON MOON'],
       image: siteConfig.image,
       url: 'https://map.kiwimu.com/',
       ...(publicStorePhone ? { telephone: publicStorePhone } : {}),
