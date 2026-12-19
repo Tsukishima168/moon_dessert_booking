@@ -26,6 +26,16 @@ interface ExportOrder {
   admin_notes: string | null
 }
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+function toTaipeiStartBound(value: string): string {
+  return DATE_ONLY_PATTERN.test(value) ? `${value}T00:00:00+08:00` : value
+}
+
+function toTaipeiEndBound(value: string): string {
+  return DATE_ONLY_PATTERN.test(value) ? `${value}T23:59:59.999+08:00` : value
+}
+
 function buildItemsSummary(items: ExportOrderItem[]): string {
   return items
     .map(item => {
@@ -65,10 +75,10 @@ export async function GET(request: NextRequest) {
         query = query.eq('status', status)
       }
       if (dateFrom) {
-        query = query.gte('created_at', dateFrom)
+        query = query.gte('created_at', toTaipeiStartBound(dateFrom))
       }
       if (dateTo) {
-        query = query.lte('created_at', `${dateTo}T23:59:59`)
+        query = query.lte('created_at', toTaipeiEndBound(dateTo))
       }
 
       const { data, error } = await query.range(offset, offset + batch - 1)
