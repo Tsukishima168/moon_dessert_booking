@@ -12,7 +12,6 @@ import { supabase } from '@/lib/supabase'; // Import Supabase
 import { readShopAttribution, trackShopEvent, hasPurchaseBeenTracked, markPurchaseTracked } from '@/lib/shop-analytics';
 import { getResolvedUser, getServerSessionUser } from '@/lib/client-auth';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
-import liff from '@line/liff';
 import {
   DAY_BLOCK_LABEL,
   DAY_BLOCK_MESSAGE,
@@ -366,52 +365,83 @@ export default function CheckoutPage() {
     });
 
     // 3. Initialize LINE LIFF
+    // 只在 LINE 內建瀏覽器或 LIFF 回跳時才動態載入 @line/liff，避免一般瀏覽器下載整包 SDK。
+    let liffActive = true;
     const liffId = process.env.NEXT_PUBLIC_LIFF_ID;
-    if (liffId) {
-      liff.init({ liffId })
-        .then(() => {
-          if (liff.isLoggedIn()) {
-            liff.getProfile()
-              .then((profile) => {
-                if (!currentMember.current && !getFieldState('customer_name').isDirty) setValue('customer_name', profile.displayName);
-              })
-              .catch(err => console.error('LIFF getProfile Error:', err));
-          }
-        })
+    const searchParams = new URLSearchParams(window.location.search);
+    const shouldInitLiff =
+      Boolean(liffId) &&
+      (/\bLine\//i.test(navigator.userAgent) ||
+        searchParams.has('liff.state') ||
+        searchParams.has('liffClientId'));
+    if (shouldInitLiff && liffId) {
+      import('@line/liff')
+        .then(({ default: liff }) =>
+          liff.init({ liffId }).then(() => {
+            if (!liffActive || !liff.isLoggedIn()) return;
+            return liff.getProfile().then((profile) => {
+              if (liffActive && !currentMember.current && !getFieldState('customer_name').isDirty) {
+                setValue('customer_name', profile.displayName);
+              }
+            });
+          })
+        )
         .catch((err) => console.error('LIFF init Error:', err));
     }
 
     return () => {
+      liffActive = false;
       authRevision.current++;
       window.removeEventListener(PASSPORT_AUTH_COMPLETE_EVENT, handlePassportComplete);
       subscription.unsubscribe();
     };
   }, [restorePendingOrder, resolveCheckoutSession, clearMember, getFieldState, setValue]);
 
-  // 載入預訂規則
+  // 載入預訂規則（與 LINE Pay 狀態並行請求，消除結帳頁啟動瀑布延遲）
   useEffect(() => {
+    let active = true;
     const loadReservationRules = async () => {
       try {
-        const response = await fetch('/api/settings');
-        if (response.ok) {
-          const settings = await response.json();
+        const [settingsResult, linePayResult] = await Promise.allSettled([
+          fetch('/api/settings'),
+          fetch('/api/payment/linepay/status'),
+        ]);
+        if (!active) return;
+
+        if (settingsResult.status === 'fulfilled' && settingsResult.value.ok) {
+          const settings = await settingsResult.value.json();
+          if (!active) return;
+
           const parsedPaymentConfig = parsePaymentConfig(settings.payment_settings);
           setReservationRules(settings.reservation_rules);
           setDayRules(parseBusinessDayRules(settings.business_hours));
           setLockedDates(parseLockedDates(settings.daily_capacity));
           setDeliveryConfig(parseDeliveryConfig(settings.delivery_settings));
-          setPaymentConfig(parsedPaymentConfig);
           setMinOrderAmount(parseMinOrderAmount(settings.order_rules));
-          const linePayStatusResponse = await fetch('/api/payment/linepay/status');
-          if (linePayStatusResponse.ok) {
-            setPaymentConfig(mergeLinePayStatus(parsedPaymentConfig, await linePayStatusResponse.json()));
+
+          let resolvedPaymentConfig = parsedPaymentConfig;
+          if (linePayResult.status === 'fulfilled' && linePayResult.value.ok) {
+            try {
+              const linePayStatus = await linePayResult.value.json();
+              if (active) {
+                resolvedPaymentConfig = mergeLinePayStatus(parsedPaymentConfig, linePayStatus);
+              }
+            } catch {
+              /* 無法解析 LINE Pay 狀態時沿用設定檔值 */
+            }
+          }
+          if (active) {
+            setPaymentConfig(resolvedPaymentConfig);
           }
         }
       } catch (error) {
         console.error('載入預訂規則錯誤:', error);
       }
     };
-    loadReservationRules();
+    void loadReservationRules();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // 商品配送方式（menu_items.delivery_type）：購物車含僅自取商品時不開放宅配，伺服器端也會擋

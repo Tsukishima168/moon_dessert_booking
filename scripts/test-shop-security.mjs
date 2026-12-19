@@ -661,6 +661,8 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
       in(key, values) { matches = matches.filter(r => values.includes(r[key])); return this; },
       is(key, value) { return this.eq(key, value); },
       eq(key, value) { filters[key] = value; matches = matches.filter(r => r[key] === value); return this; },
+      gte(key, value) { matches = matches.filter(r => Date.parse(r[key]) >= Date.parse(value)); return this; },
+      lte(key, value) { matches = matches.filter(r => Date.parse(r[key]) <= Date.parse(value)); return this; },
       like(key, value) { matches = matches.filter(r => r[key].startsWith(value.slice(0, -1))); return this; },
       update(payload) { update = payload; return this; },
       maybeSingle() {
@@ -782,6 +784,18 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   assert.match(text, /checkout_site/);
   assert.equal(text.split('\n').length, 2);
   assert.match(text, /M,|"M",/);
+  // CSV 日期範圍須依台灣時區（+08:00）切日，避免凌晨 00:00–07:59 訂單被 UTC 切錯天。
+  {
+    const earlyTaipei = { checkout_site: 'shop', order_id: 'TW_AM', created_at: '2026-12-17T16:30:00Z',
+      customer_name: '凌晨客', phone: '0900000001', pickup_time: '2026-12-20 14:00', status: 'paid', items: [], final_price: 100, total_price: 100 };
+    const nextDayTaipei = { checkout_site: 'shop', order_id: 'TW_NEXT', created_at: '2026-12-18T16:30:00Z',
+      customer_name: '隔日客', phone: '0900000002', pickup_time: '2026-12-20 14:00', status: 'paid', items: [], final_price: 100, total_price: 100 };
+    rows.push(earlyTaipei, nextDayTaipei);
+    const rangeCsv = await (await csv.GET(query('site=shop&date_from=2026-12-18&date_to=2026-12-18'))).text();
+    rows.splice(rows.indexOf(earlyTaipei), 2);
+    assert.match(rangeCsv, /TW_AM/);
+    assert.doesNotMatch(rangeCsv, /TW_NEXT/);
+  }
   assert.equal((await cron.GET(new Request('https://example.invalid'))).status, 401);
   const run = async () => (await cron.GET(new Request('https://example.invalid', {headers:{authorization:'Bearer test'}}))).json();
   sent.length = discord.length = 0;
