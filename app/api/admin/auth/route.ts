@@ -9,6 +9,7 @@ import {
     reportFailure,
     reserveAttempt,
 } from '@/app/api/admin/_utils/adminAuthLimiter';
+import { getAdminIdentity } from '@/app/api/admin/_utils/adminIdentity';
 import { hashSessionToken, SESSION_MAX_AGE_S } from '@/app/api/admin/_utils/adminSession';
 
 function secureCompare(input: string, expected: string): boolean {
@@ -36,6 +37,15 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(
                 { success: false, message: '密碼格式錯誤' },
                 { status: 400 }
+            );
+        }
+
+        // 帳號不符就不核對密碼，也不透露密碼對不對
+        const identity = await getAdminIdentity();
+        if (identity === 'signed_out' || identity === 'not_allowed') {
+            return NextResponse.json(
+                { success: false, identity, message: '請先用有後台權限的 Google 帳號登入' },
+                { status: 403 }
             );
         }
 

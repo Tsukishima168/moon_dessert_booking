@@ -12,7 +12,7 @@ const PASSWORD = 'fixture-only-long-password';
 
 function world() {
   const tables = { admin_auth_attempts: [], admin_sessions: [] };
-  const state = { env: { ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'production' }, broken: false, offset: 0, alerts: [], pending: [], cookie: undefined };
+  const state = { env: { ADMIN_PASSWORD: PASSWORD, NODE_ENV: 'production' }, broken: false, offset: 0, alerts: [], pending: [], cookie: undefined, user: null };
   const now = () => Date.now() + state.offset;
   let seq = 0;
   class Clock extends Date {
@@ -62,6 +62,7 @@ function world() {
     },
     'next/headers': { cookies: async () => ({ get: name => (name === 'admin_token' && state.cookie ? { value: state.cookie } : undefined) }) },
     '@/lib/supabase-admin': { createAdminClient: () => ({ from }) },
+    '@/lib/supabase-server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: state.user }, error: state.user ? null : { message: 'no session' } }) } }) },
     '@/lib/notifications': { sendDiscordNotify: async message => { state.alerts.push(message); return true; } },
   };
   const cache = new Map();
@@ -165,6 +166,31 @@ const tests = {
     w.state.env.ADMIN_PASSWORD = PASSWORD;
     w.state.offset = 12 * 3600_000 + 1000;
     assert.equal(await w.ensureAdmin(), false);
+  },
+  async '設定名單後，帳號不符就不核對密碼'() {
+    const w = world();
+    w.state.env.ADMIN_EMAILS = 'Owner@Example.com, second@example.com';
+    const google = (email, email_verified = true) => ({ email, identities: [{ provider: 'google', identity_data: { email, email_verified } }] });
+    const denied = [null, google('stranger@example.com'), google('owner@example.com', false),
+      { email: 'owner@example.com', identities: [{ provider: 'email', identity_data: { email: 'owner@example.com', email_verified: true } }] },
+      { email: 'owner@example.com', user_metadata: { email: 'owner@example.com' }, identities: [] },
+      { ...google('stranger@example.com'), email: 'owner@example.com' }];
+    for (const user of denied) {
+      w.state.user = user;
+      const [right, wrong] = [await w.login(PASSWORD), await w.login('wrong')];
+      assert.equal(right.status, 403);
+      assert.equal(right.token, undefined);
+      assert.deepEqual(right.body, wrong.body, '不能透露密碼對不對');
+    }
+    assert.equal(w.tables.admin_auth_attempts.length, 0, '外人不能把店主鎖在外面');
+    w.state.user = google('OWNER@example.com');
+    assert.equal((await w.login('wrong')).status, 401);
+    const ok = await w.login(PASSWORD);
+    assert.equal(ok.status, 200);
+    w.state.cookie = ok.token;
+    assert.equal(await w.ensureAdmin(), true);
+    w.state.env.ADMIN_EMAILS = 'second@example.com';
+    assert.equal(await w.ensureAdmin(), false, '換名單後舊登入失效');
   },
 };
 let failed = 0;
