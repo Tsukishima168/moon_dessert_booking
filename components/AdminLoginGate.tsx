@@ -45,6 +45,9 @@ export default function AdminLoginGate({ identity }: { identity: AdminIdentity }
             if (data.success) {
                 // 重新載入頁面，讓 server layout 讀取新 cookie
                 window.location.reload();
+            } else if (data.identity) {
+                // 登入已失效：重新載入，回到第 1 步，不要卡在密碼欄
+                window.location.reload();
             } else {
                 setError(data.message || '密碼錯誤');
             }
