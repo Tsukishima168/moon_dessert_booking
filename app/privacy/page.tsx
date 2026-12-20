@@ -47,7 +47,7 @@ const SECTIONS: PrivacySection[] = [
   },
   {
     title: '聯絡方式',
-    body: '個人資料或優惠訊息有疑問，請透過 LINE 官方帳號 @931cxefd 聯繫月島甜點。',
+    body: '個人資料或優惠訊息有疑問，請透過 LINE 官方帳號 @kiwimu 聯繫月島甜點。',
   },
 ];
 

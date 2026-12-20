@@ -747,7 +747,7 @@ export default function CheckoutPage() {
         }
 
         // 參照 map.kiwimu.com/menu：oaMessage 連結會把訊息直接帶進 LINE@ 對話框，客人按送出即可
-        const lineUrl = `https://line.me/R/oaMessage/@931cxefd/?text=${encodeURIComponent(msg)}`;
+        const lineUrl = `https://line.me/R/oaMessage/%40kiwimu/?${encodeURIComponent(msg)}`;
 
         setOrderId(newOrderId);
         setConfirmedName(data.customer_name);

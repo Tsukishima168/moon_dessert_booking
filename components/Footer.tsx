@@ -30,7 +30,7 @@ const LEGAL_LINKS: FooterLink[] = [
 ];
 
 const CONTACT_LINKS: FooterLink[] = [
-  { label: '聯繫月島甜點（LINE）', href: 'https://line.me/R/ti/p/@931cxefd', external: true },
+  { label: '聯繫月島甜點（LINE）', href: 'https://line.me/R/ti/p/%40kiwimu', external: true },
   { label: 'Kiwimu 人格實驗室 ↗', href: 'https://kiwimu.com', external: true },
 ];
 

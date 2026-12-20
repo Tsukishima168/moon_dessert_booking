@@ -35,7 +35,7 @@ export function orderCancelledTemplate({ customerName, orderNumber, reason }: Or
     ${reasonBlock}
 
     <p style="font-size:14px;color:#5f6856;margin:0 0 8px;">
-      如需確認取消原因或退款進度，請透過 <a href="https://line.me/R/ti/p/@931cxefd" style="color:#1f3527;text-decoration:underline;">LINE 官方帳號</a> 提供訂單編號，讓我們協助您。
+      如需確認取消原因或退款進度，請透過 <a href="https://line.me/R/ti/p/%40kiwimu" style="color:#1f3527;text-decoration:underline;">LINE 官方帳號</a> 提供訂單編號，讓我們協助您。
     </p>
 
     <p style="color:#795b23;font-size:12px;letter-spacing:0.2em;margin-top:40px;padding-top:16px;border-top:1px solid #d8d7c4;text-align:center;">

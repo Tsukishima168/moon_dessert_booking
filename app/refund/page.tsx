@@ -81,7 +81,7 @@ export default function RefundPage() {
               如需申請退換貨或有訂單問題，請透過 LINE 官方帳號聯繫月島甜點，我們會盡快協助處理。
             </p>
             <a
-              href="https://line.me/R/ti/p/@931cxefd"
+              href="https://line.me/R/ti/p/%40kiwimu"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 text-xs sm:text-sm border border-moon-accent/30 text-moon-accent px-6 py-3 hover:bg-moon-accent/10 transition-colors"
