@@ -30,6 +30,7 @@ const LEGAL_LINKS: FooterLink[] = [
 ];
 
 const CONTACT_LINKS: FooterLink[] = [
+  { label: '電話 06-247-5468', href: 'tel:062475468' },
   { label: '聯繫月島甜點（LINE）', href: 'https://line.me/R/ti/p/%40kiwimu', external: true },
   { label: 'Kiwimu 人格實驗室 ↗', href: 'https://kiwimu.com', external: true },
 ];
@@ -41,7 +42,14 @@ function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) 
       <ul className="flex flex-col items-center sm:items-start gap-2">
         {links.map((link) => (
           <li key={link.href}>
-            {link.external ? (
+            {link.href.startsWith('tel:') ? (
+              <a
+                href={link.href}
+                className="text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
+              >
+                {link.label}
+              </a>
+            ) : link.external ? (
               <a
                 href={link.href}
                 target="_blank"

@@ -9,11 +9,11 @@ import { serializeJsonLd } from '@/lib/json-ld';
 export const metadata: Metadata = {
   title: '常見問題',
   description:
-    '月島甜點常見問題整理：Kiwimu MBTI 甜點是什麼、怎麼訂購、自取與宅配時段、運費與預訂天數、付款方式、保存與退換貨。',
+    '月島甜點常見問題整理：Kiwimu MBTI 甜點是什麼、怎麼訂購、自取時段與預訂天數、付款方式、保存與退換貨。',
   alternates: { canonical: '/faq' },
   ...shareMetadata({
     title: '常見問題 | MOON MOON 月島甜點',
-    description: '訂購、自取、宅配、付款、保存與退換貨的常見問題一次看。',
+    description: '訂購、自取、付款、保存與退換貨的常見問題一次看；目前宅配暫停開放。',
     url: 'https://shop.kiwimu.com/faq',
   }),
 };
@@ -29,7 +29,7 @@ const faqSchema = {
       name: '月島甜點在哪裡？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '月島甜點位於台南市安南區本原街一段 97 巷 168 號，果菜市場周邊，可預訂本原街自取；宅配是否開放與可配送地點，請在訂購前確認。',
+        text: '月島甜點位於台南市安南區本原街一段 97 巷 168 號，果菜市場周邊，可預訂本原街自取；目前宅配暫停開放，僅提供門市自取。',
       },
     },
     {
@@ -53,7 +53,7 @@ const faqSchema = {
       name: '怎麼訂購月島甜點？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，選擇當時開放的日期與取貨方式；宅配地點請先透過 LINE 確認。',
+        text: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，選擇當時開放的日期與時段自取（目前宅配暫停開放）。',
       },
     },
     {
@@ -69,7 +69,7 @@ const faqSchema = {
       name: '有哪些付款方式？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '目前支援 LINE Bank 銀行轉帳，LINE Pay 是否可用請查看結帳頁；實際可用方式以結帳頁當下顯示為準。',
+        text: '目前以 LINE Bank 銀行轉帳付款，轉帳資訊以結帳頁當下顯示為準。',
       },
     },
   ],
@@ -83,7 +83,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '月島甜點在哪裡？',
-        a: '月島甜點位於台南市安南區本原街一段 97 巷 168 號，果菜市場周邊，可預訂本原街自取；宅配是否開放與可配送地點，請在訂購前確認。',
+        a: '月島甜點位於台南市安南區本原街一段 97 巷 168 號，果菜市場周邊，可預訂本原街自取；目前宅配暫停開放，僅提供門市自取。',
       },
       {
         q: '什麼是 Kiwimu MBTI 甜點？',
@@ -95,7 +95,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
       },
       {
         q: '怎麼訂購月島甜點？',
-        a: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，選擇當時開放的日期與取貨方式；宅配地點請先透過 LINE 確認。',
+        a: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，選擇當時開放的日期與時段自取（目前宅配暫停開放）。',
       },
     ],
   },
@@ -108,7 +108,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
       },
       {
         q: '宅配範圍與運費怎麼算？',
-        a: '宅配是否開放、運費與免運門檻請查看結帳頁。下單前請透過 LINE 提供收件縣市、區域及希望到貨日期，確認是否可以配送與相關費用。',
+        a: '目前宅配暫停開放，僅提供門市自取。恢復宅配時會於結帳頁與本頁公告，屆時運費與免運門檻以結帳頁顯示為準。',
       },
       {
         q: '需要提前多久預訂？',
@@ -138,7 +138,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '有哪些付款方式？',
-        a: '目前支援 LINE Bank 銀行轉帳，LINE Pay 是否可用請查看結帳頁；實際可用方式與轉帳資訊以結帳頁當下顯示為準。',
+        a: '目前以 LINE Bank 銀行轉帳付款，轉帳資訊以結帳頁當下顯示為準。',
       },
       {
         q: '轉帳後要怎麼確認訂單？',
@@ -169,6 +169,9 @@ export default function FaqPage() {
           </h1>
           <p className="brand-body text-sm sm:text-base text-moon-text/90 max-w-2xl mx-auto">
             找不到答案？可以直接透過頁尾的 LINE 官方帳號聯繫月島甜點。
+          </p>
+          <p className="brand-body text-sm sm:text-base text-moon-gold max-w-2xl mx-auto mt-4">
+            目前宅配暫停開放，僅提供門市自取。
           </p>
         </div>
       </section>

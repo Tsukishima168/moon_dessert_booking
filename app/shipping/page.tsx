@@ -8,11 +8,11 @@ import LinkifyText from '@/components/ui/LinkifyText';
 export const metadata: Metadata = {
   title: '運送與取貨資訊',
   description:
-    '月島甜點自取與宅配須知：自取地點與時段、宅配確認方式與運費、可預訂日期。',
+    '月島甜點自取須知：自取地點與時段、可預訂日期；目前宅配暫停開放。',
   alternates: { canonical: '/shipping' },
   ...shareMetadata({
     title: '運送與取貨資訊 | MOON MOON 月島甜點',
-    description: '自取與宅配須知：地點、時段、運費、預訂前置天數。',
+    description: '自取須知：地點、時段、預訂前置天數；目前宅配暫停開放。',
     url: 'https://shop.kiwimu.com/shipping',
   }),
 };
@@ -32,7 +32,7 @@ export default function ShippingPage() {
             配送安排先確認。
           </h1>
           <p className="brand-body text-sm sm:text-base text-moon-text/90 max-w-2xl mx-auto">
-            結帳時可依當季開放狀態選擇自取或宅配，實際天數與費率以結帳頁當下顯示為準。
+            目前宅配暫停開放，僅提供門市自取；實際可選日期與時段以結帳頁當下顯示為準。
           </p>
         </div>
       </section>
@@ -56,16 +56,17 @@ export default function ShippingPage() {
 
         {/* 宅配資訊 */}
         <section className="brand-section border-t border-moon-border/40">
-          <SectionHeading className="mb-8 sm:mb-12" title="宅配到府" subtitle="配送日與運費" />
+          <SectionHeading className="mb-8 sm:mb-12" title="宅配到府" subtitle="目前暫停開放" />
           <div className="space-y-4 max-w-2xl mx-auto">
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
-              宅配是否開放請查看結帳頁；配送地點與到貨安排，請在下單前透過 LINE 確認。
+              目前宅配暫停開放，僅提供門市自取。以下為日後恢復宅配時的說明，恢復時會於結帳頁公告。
+              恢復後配送地點與到貨安排，請在下單前透過 LINE 確認。
             </p>
             <p className="brand-body text-sm sm:text-base text-moon-muted/90">
-              運費與免運門檻請查看結帳頁當下顯示的金額；若有特殊配送需求，請先聯繫我們確認。
+              恢復後運費與免運門檻以結帳頁當下顯示的金額為準；若有特殊配送需求，請先聯繫我們確認。
             </p>
             <p className="brand-body text-sm sm:text-base text-moon-gold">
-              請先提供收件縣市、區域與希望到貨日期，讓我們確認是否可以配送及相關費用。
+              恢復後，請先提供收件縣市、區域與希望到貨日期，讓我們確認是否可以配送及相關費用。
             </p>
           </div>
         </section>

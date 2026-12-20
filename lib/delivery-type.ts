@@ -29,7 +29,7 @@ export function getDeliveryTypeLabel(
 
 // 從公開 GET /api/settings 的回傳（raw key-value）判斷宅配總開關。
 // 只有 delivery_settings.delivery_available 明確為 false 才算關閉；讀不到／格式不符一律視為開放，
-// 與 app/checkout/page.tsx、src/services/settings.service.ts 的預設一致，不因設定讀取失敗而誤藏標籤。
+// 與 src/services/settings.service.ts 的預設一致（結帳頁較嚴格，讀不到就不開放宅配），不因設定讀取失敗而誤藏標籤。
 export function isDeliveryAvailableInSettings(settings: unknown): boolean {
   if (typeof settings !== 'object' || settings === null) return true;
   const ds = (settings as Record<string, unknown>).delivery_settings;

@@ -51,6 +51,9 @@ export default function LocationPage() {
               <br />
               臨時營業異動請看<a href="https://www.instagram.com/moon_moon_dessert/" target="_blank" rel="noopener noreferrer" className="text-moon-accent underline underline-offset-4 hover:text-moon-text transition-colors">月島 Instagram 公告</a>；已預訂的取貨日期與時段以訂單內容為準
             </p>
+            <p className="brand-body text-sm sm:text-base text-moon-text">
+              電話：<a href="tel:062475468" className="text-moon-accent underline underline-offset-4 hover:text-moon-text transition-colors">06-247-5468</a>
+            </p>
             <p className="brand-body text-sm sm:text-base text-moon-gold">
               來店前需要確認位置或取貨安排，請透過 LINE 官方帳號 @kiwimu 聯繫我們。
             </p>

@@ -98,4 +98,15 @@ for (const bad of [null, '', `${KEY}=chunks:2; ${KEY}.0=abc`, `${KEY}=chunks:999
   assert.equal(shared.readAuthCookies(bad).some(item => item.value.startsWith('{')), false);
   assert.deepEqual(shared.repairServerOnlyCookies(bad), []);
 }
+// 登出：分段切在 %XX 中間（.0=abc%E0、.1=%A4def）也要全部清掉，非 sb- cookie 不動
+{
+  const header = `${KEY}=chunks:2; ${KEY}.0=abc%E0; ${KEY}.1=%A4def; ${KEY}-code-verifier=v; sb-other=1; theme=dark`;
+  const expired = shared.expireSupabaseCookies(header);
+  assert.deepEqual(expired.map(item => item.name).sort(), [KEY, `${KEY}-code-verifier`, `${KEY}.0`, `${KEY}.1`, 'sb-other'].sort());
+  assert.ok(expired.every(item => item.value === '' && item.maxAge === 0));
+  assert.deepEqual(shared.expireSupabaseCookies(null), []);
+  const headers = new Headers();
+  shared.appendSharedCookies(headers, expired, url);
+  assert.ok(headers.getSetCookie().every(line => /Max-Age=0/.test(line) && /Domain=\.kiwimu\.com/.test(line)));
+}
 console.log('shared auth cookies: browser and server read each other, stale chunks cleared, old format repaired');
