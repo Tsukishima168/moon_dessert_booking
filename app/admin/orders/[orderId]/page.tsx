@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { LoadingState } from '@/components/shared/loading-state';
 import { PageHeader } from '@/components/shared/page-header';
 import { isPickupTimeUnconfirmed } from '@/src/lib/order-scope';
+import { DELIVERY_TIME_SLOTS, parseDeliveryTime } from '@/src/lib/business-days';
 import { StatusBadge } from '@/components/shared/status-badge';
 
 // ─── 型別 ──────────────────────────────────────────────────────────────────────
@@ -94,6 +95,7 @@ export default function AdminOrderEditPage() {
   const alertRef = useRef<HTMLElement>(null);
   const [saveError, setSaveError] = useState('');
   const [endTime, setEndTime] = useState('');
+  const [deliverySlot, setDeliverySlot] = useState('');
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,9 +128,10 @@ export default function AdminOrderEditPage() {
         if (json.success && json.data) {
           const o: AdminOrder = json.data;
           setOrder(o);
+          setDeliverySlot(parseDeliveryTime(o.pickup_time)?.slot ?? '');
           setEndTime(o.pickup_time?.match(/-(\d{2}:\d{2})$/)?.[1] ?? '');
           setForm({
-            pickup_time: toLocalDateTimeValue(o.pickup_time),
+            pickup_time: (o.delivery_method === 'delivery' && parseDeliveryTime(o.pickup_time)?.date) || toLocalDateTimeValue(o.pickup_time),
             items: (o.items || []).map(i => ({ ...i })),
             promo_code: o.promo_code || '',
             discount_amount: o.discount_amount ?? 0,
@@ -147,9 +150,16 @@ export default function AdminOrderEditPage() {
   // ─── 金額計算 ────────────────────────────────────────────────────────────
 
   const deliveryFee = order?.delivery_fee ?? 0;
-  const pickup = form.pickup_time.replace('T', ' ') + (endTime ? '-' + endTime : '');
-  const pickupChanged = form.pickup_time !== toLocalDateTimeValue(order?.pickup_time || '') ||
-    endTime !== (order?.pickup_time?.match(/-(\d{2}:\d{2})$/)?.[1] ?? '');
+  // 宅配單存的是「日期＋上午／下午」，不是鐘點時間。
+  const delivery = order?.delivery_method === 'delivery' ? parseDeliveryTime(order.pickup_time) : null;
+  const timeLabel = order?.delivery_method === 'delivery' ? '到貨時間' : '取餐時間';
+  const pickup = delivery
+    ? `${form.pickup_time} ${deliverySlot}`.trim()
+    : form.pickup_time.replace('T', ' ') + (endTime ? '-' + endTime : '');
+  const pickupChanged = delivery
+    ? form.pickup_time !== delivery.date || deliverySlot !== delivery.slot
+    : form.pickup_time !== toLocalDateTimeValue(order?.pickup_time || '') ||
+      endTime !== (order?.pickup_time?.match(/-(\d{2}:\d{2})$/)?.[1] ?? '');
   const itemsChanged = JSON.stringify(form.items) !== JSON.stringify(order?.items || []);
   const discountChanged = form.discount_amount !== (order?.discount_amount ?? 0);
   const { original: computedOriginal, final: calculated } =
@@ -228,7 +238,7 @@ export default function AdminOrderEditPage() {
     if (!order) return [];
     const lines: string[] = [];
 
-    if (pickupChanged) lines.push(`取餐時間：${order.pickup_time} → ${pickup}`);
+    if (pickupChanged) lines.push(`${timeLabel}：${order.pickup_time} → ${pickup}`);
 
     if (form.status !== order.status)
       lines.push(`狀態：${ORDER_STATUS[order.status as keyof typeof ORDER_STATUS] ?? order.status} → ${ORDER_STATUS[form.status as keyof typeof ORDER_STATUS] ?? form.status}`);
@@ -338,7 +348,27 @@ export default function AdminOrderEditPage() {
 
         {/* 取餐時間 */}
         <section className="border border-moon-border bg-moon-dark/40 p-5">
-          <h2 className="text-xs text-moon-muted tracking-widest mb-3">取餐時間</h2>
+          <h2 className="text-xs text-moon-muted tracking-widest mb-3">{timeLabel}</h2>
+          {delivery ? (
+            <div className="flex flex-wrap gap-3">
+              <input
+                aria-label="到貨日期"
+                type="date"
+                value={form.pickup_time}
+                onChange={e => setForm(p => ({ ...p, pickup_time: e.target.value }))}
+                className="bg-moon-black border border-moon-border text-moon-text text-sm px-3 py-2 focus:outline-hidden focus:border-moon-accent transition-colors"
+              />
+              <select
+                aria-label="到貨時段"
+                value={deliverySlot}
+                onChange={e => setDeliverySlot(e.target.value)}
+                className="bg-moon-black border border-moon-border text-moon-text text-sm px-3 py-2 focus:outline-hidden focus:border-moon-accent transition-colors"
+              >
+                {!delivery.slot && <option value="">未填時段</option>}
+                {DELIVERY_TIME_SLOTS.map(slot => <option key={slot} value={slot}>{slot}</option>)}
+              </select>
+            </div>
+          ) : (<>
           <input
             aria-label="預約日期與開始時間"
             type="datetime-local"
@@ -356,6 +386,7 @@ export default function AdminOrderEditPage() {
             <input type="time" value={endTime} onChange={e => setEndTime(e.target.value)}
               className="ml-2 bg-moon-black border border-moon-border px-2 py-2 text-moon-text" />
           </label>
+          </>)}
         </section>
 
         {/* 商品項目 */}

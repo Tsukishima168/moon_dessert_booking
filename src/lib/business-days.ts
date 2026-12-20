@@ -91,6 +91,13 @@ export function pickupSlotsFor(dateKey: string | undefined): string[] {
 
 export const DELIVERY_TIME_SLOTS = ['上午', '下午']
 
+/** 宅配單的「日期＋上午／下午」；舊單可能只有日期。是鐘點時間或其他格式時回傳 null。 */
+export function parseDeliveryTime(value: unknown): { date: string; slot: string } | null {
+  const [date, slot = '', ...rest] = typeof value === 'string' ? value.trim().split(/\s+/) : []
+  if (!isDateKey(date) || rest.length || (slot && !DELIVERY_TIME_SLOTS.includes(slot))) return null
+  return { date, slot }
+}
+
 /** 後台日期欄位：接受逗號、頓號、空白分隔；寫錯的日期要回報，不能默默失效。 */
 export function parseDateListInput(text: string): { dates: string[]; invalid: string[] } {
   const parts = text.split(/[\s,，、]+/).filter(Boolean)
