@@ -15,11 +15,13 @@ import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-
 import {
   DAY_BLOCK_LABEL,
   DAY_BLOCK_MESSAGE,
+  DELIVERY_TIME_SLOTS,
   getDayBlock,
   parseBusinessDayRules,
   pickupSlotsFor,
   type BusinessDayRules,
 } from '@/src/lib/business-days';
+import { mergeLinePayStatus, parsePaymentConfig, type PaymentConfig } from '@/src/lib/payment-config';
 
 interface CheckoutFormData {
   customer_name: string;
@@ -48,7 +50,6 @@ interface PendingOrderSnapshot {
 }
 
 const STORE_PICKUP_ADDRESS = '月島甜點店 台南市安南區本原街一段97巷168號';
-const DELIVERY_TIME_SLOTS = ['上午', '下午'] as const;
 const PENDING_ORDER_STORAGE_KEY = 'moonmoon_pending_order';
 const PENDING_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -73,16 +74,6 @@ interface DeliveryConfig {
   delivery_available: boolean;
   pickup_available: boolean;
 }
-type LinePayStatus = 'hidden' | 'internal_test' | 'public';
-interface PaymentConfig {
-  bank_name: string;
-  bank_code: string;
-  bank_account: string;
-  line_pay: boolean;
-  line_pay_status: LinePayStatus;
-  can_use_line_pay: boolean;
-  bank_transfer: boolean;
-}
 
 // 解析公開 /api/settings（raw key-value）；缺值時回退結帳頁既有寫死值（行為不變）
 function parseDeliveryConfig(raw: unknown): DeliveryConfig {
@@ -93,37 +84,6 @@ function parseDeliveryConfig(raw: unknown): DeliveryConfig {
       typeof o.free_delivery_threshold === 'number' ? o.free_delivery_threshold : 2000,
     delivery_available: typeof o.delivery_available === 'boolean' ? o.delivery_available : true,
     pickup_available: typeof o.pickup_available === 'boolean' ? o.pickup_available : true,
-  };
-}
-function parseLinePayStatus(value: unknown): LinePayStatus {
-  return value === 'internal_test' || value === 'public' ? value : 'hidden';
-}
-function parsePaymentConfig(raw: unknown): PaymentConfig {
-  const o = isRecord(raw) ? raw : {};
-  const m = isRecord(o.methods) ? o.methods : {};
-  const linePayEnabled = typeof m.line_pay === 'boolean' ? m.line_pay : false;
-  const linePayStatus = parseLinePayStatus(o.line_pay_status);
-  return {
-    bank_name: typeof o.bank_name === 'string' && o.bank_name ? o.bank_name : '連線商業銀行',
-    bank_code: typeof o.bank_code === 'string' && o.bank_code ? o.bank_code : '824',
-    bank_account: typeof o.bank_account === 'string' && o.bank_account ? o.bank_account : '111007479473',
-    line_pay: linePayEnabled,
-    line_pay_status: linePayStatus,
-    can_use_line_pay: linePayEnabled && linePayStatus === 'public',
-    bank_transfer: typeof m.bank_transfer === 'boolean' ? m.bank_transfer : true,
-  };
-}
-function mergeLinePayStatus(base: PaymentConfig, raw: unknown): PaymentConfig {
-  const o = isRecord(raw) ? raw : {};
-  const linePayEnabled = typeof o.enabled === 'boolean' ? o.enabled : base.line_pay;
-  const linePayStatus = parseLinePayStatus(o.status);
-  return {
-    ...base,
-    line_pay: linePayEnabled,
-    line_pay_status: linePayStatus,
-    can_use_line_pay: typeof o.can_use_line_pay === 'boolean'
-      ? o.can_use_line_pay
-      : linePayEnabled && linePayStatus === 'public',
   };
 }
 function parseMinOrderAmount(raw: unknown): number {

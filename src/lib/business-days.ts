@@ -89,6 +89,8 @@ export function pickupSlotsFor(dateKey: string | undefined): string[] {
   return WEEKDAY_PICKUP_SLOTS
 }
 
+export const DELIVERY_TIME_SLOTS = ['上午', '下午']
+
 /** 後台日期欄位：接受逗號、頓號、空白分隔；寫錯的日期要回報，不能默默失效。 */
 export function parseDateListInput(text: string): { dates: string[]; invalid: string[] } {
   const parts = text.split(/[\s,，、]+/).filter(Boolean)

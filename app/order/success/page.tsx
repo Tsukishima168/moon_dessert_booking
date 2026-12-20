@@ -77,6 +77,7 @@ export default async function OrderSuccessPage({
 
   const paidAtLabel = order.payment_date
     ? new Date(order.payment_date).toLocaleString('zh-TW', {
+        timeZone: 'Asia/Taipei',
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
