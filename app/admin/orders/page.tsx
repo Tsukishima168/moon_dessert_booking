@@ -27,6 +27,8 @@ interface AdminOrder {
   phone: string;
   pickup_time: string;
   delivery_method?: string;
+  delivery_address?: string | null;
+  delivery_notes?: string | null;
   items: OrderItem[];
   final_price: number;
   total_price: number;
@@ -42,6 +44,19 @@ function buildItemsSummary(items: OrderItem[]): string {
       return `${item.name}${v} ×${item.quantity}`;
     })
     .join(' / ');
+}
+
+// 出貨地址與客人備註：列表就要看得到，避免漏看。
+function OrderExtras({ order }: { order: AdminOrder }) {
+  const notes = order.delivery_notes?.trim();
+  return (
+    <>
+      {order.delivery_method === 'delivery' && (
+        <span className="block break-words text-moon-text">宅配：{order.delivery_address || '未填地址'}</span>
+      )}
+      {notes && <span className="line-clamp-2 break-words text-moon-text">備註：{notes}</span>}
+    </>
+  );
 }
 
 function formatDate(s: string): string {
@@ -170,8 +185,9 @@ export default function AdminOrdersPage() {
                       <span className="font-mono text-xs break-all">{order.checkout_site === 'map' ? '地圖' : '商城'} · {order.order_id}</span>
                       <StatusBadge status={order.status} />
                     </span>
-                    <span className="block">{order.delivery_method === 'delivery' ? '配送' : '取貨'}　{pickupTimeLabel(order.checkout_site, order.pickup_time)}</span>
+                    <span className="block">{order.delivery_method === 'delivery' ? '到貨' : '取貨'}　{pickupTimeLabel(order.checkout_site, order.pickup_time)}</span>
                     <span className="block break-all">{order.customer_name}　{order.phone}</span>
+                    <OrderExtras order={order} />
                     <span className="flex justify-between gap-2">
                       <span className="text-moon-muted break-all">{buildItemsSummary(order.items || [])}</span>
                       <strong>${(order.final_price ?? order.total_price ?? 0).toLocaleString()}</strong>
@@ -186,7 +202,7 @@ export default function AdminOrdersPage() {
                   <th className="text-left px-4 py-3 text-moon-muted font-normal tracking-wider">訂單編號</th>
                   <th className="text-left px-4 py-3 text-moon-muted font-normal tracking-wider">客人</th>
                   <th className="text-left px-4 py-3 text-moon-muted font-normal tracking-wider">電話</th>
-                  <th className="text-left px-4 py-3 text-moon-muted font-normal tracking-wider">取餐時間</th>
+                  <th className="text-left px-4 py-3 text-moon-muted font-normal tracking-wider">取貨／到貨時間</th>
                   <th className="text-left px-4 py-3 text-moon-muted font-normal tracking-wider">品項</th>
                   <th className="text-right px-4 py-3 text-moon-muted font-normal tracking-wider">金額</th>
                   <th className="text-center px-4 py-3 text-moon-muted font-normal tracking-wider">狀態</th>
@@ -214,8 +230,9 @@ export default function AdminOrdersPage() {
                       <td className="px-4 py-3 text-moon-muted whitespace-nowrap">
                         {pickupTimeLabel(order.checkout_site, order.pickup_time)}
                       </td>
-                      <td className="px-4 py-3 text-moon-muted max-w-[200px] truncate">
-                        {buildItemsSummary(order.items || [])}
+                      <td className="px-4 py-3 text-moon-muted max-w-[240px]">
+                        <span className="block truncate">{buildItemsSummary(order.items || [])}</span>
+                        <OrderExtras order={order} />
                       </td>
                       <td className="px-4 py-3 text-right text-moon-accent font-light">
                         ${price.toLocaleString()}

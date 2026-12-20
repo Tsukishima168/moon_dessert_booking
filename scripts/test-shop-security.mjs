@@ -810,6 +810,12 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
     }
     assert.equal((await patch('S', { pickup_time: '2027-02-10 上午' })).status, 400);
     assert.equal(ship.pickup_time, '2027-02-11 上午');
+    // 匯出要帶配送地址與客人備註；備註是客人輸入，仍須防試算表公式。
+    Object.assign(ship, { delivery_address: '台南市測試路 1 號', delivery_notes: '=1+1' });
+    const exported = await (await csv.GET(query('site=shop&status=pending'))).text();
+    const line = exported.split('\n').find(row => row.includes('ship'));
+    assert.match(line, /台南市測試路 1 號/);
+    assert.doesNotMatch(line, /,"?=1\+1/);
     rows.splice(rows.indexOf(ship), 1);
     console.log('PASS admin delivery time keeps the 上午／下午 slot.');
   }

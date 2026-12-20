@@ -303,10 +303,18 @@ export default function AdminPage() {
                             <div className="space-y-0.5">
                                 <p className={`text-[11px] ${pickupColor}`}>
                                     {urgency === 'urgent' && '⚠ '}
-                                    {order.delivery_method === 'delivery' ? '出貨' : '取貨'}：{pickupTimeLabel(order.checkout_site, order.pickup_time)}
+                                    {order.delivery_method === 'delivery' ? '到貨' : '取貨'}：{pickupTimeLabel(order.checkout_site, order.pickup_time)}
                                 </p>
                                 <p className="text-[10px] text-moon-muted/60">下單：{formatCreatedAt(order.created_at)}</p>
                             </div>
+
+                            {/* 出貨地址與客人備註：不用展開就看得到 */}
+                            {order.delivery_method === 'delivery' && (
+                                <p className="text-[11px] text-moon-text break-words">📍 {order.delivery_address || '未填地址'}</p>
+                            )}
+                            {order.delivery_notes?.trim() && (
+                                <p className={`text-[11px] text-moon-text whitespace-pre-wrap break-words ${isExpanded ? '' : 'line-clamp-2'}`}>📝 {order.delivery_notes}</p>
+                            )}
 
                             {/* 品項列表（最多 3 筆） */}
                             <div className="space-y-1 border-t border-moon-border/50 pt-2">
@@ -330,12 +338,6 @@ export default function AdminPage() {
                         {isExpanded && (
                             <div className="px-3 pb-3 border-t border-moon-border/50 pt-2 space-y-1.5 bg-moon-dark/40">
                                 {order.email && <p className="text-[11px] text-moon-muted">📧 {order.email}</p>}
-                                {order.delivery_address && (
-                                    <p className="text-[11px] text-moon-muted">📍 {order.delivery_address}</p>
-                                )}
-                                {order.delivery_notes && (
-                                    <p className="text-[11px] text-moon-muted">📝 {order.delivery_notes}</p>
-                                )}
                                 {/* 金額明細 */}
                                 <div className="border-t border-moon-border/30 pt-1.5 space-y-0.5">
                                     {order.promo_code && (
@@ -612,7 +614,7 @@ export default function AdminPage() {
                                         <div className="space-y-0.5">
                                             <span className="font-mono text-moon-muted text-[11px]">{order.checkout_site === 'map' ? '地圖' : '商城'} · {order.order_id}</span>
                                             <p className="text-white">{order.customer_name} · {order.phone}</p>
-                                            <p className="text-moon-muted">取貨：{pickupTimeLabel(order.checkout_site, order.pickup_time)} · 下單：{formatCreatedAt(order.created_at)}</p>
+                                            <p className="text-moon-muted">{order.delivery_method === 'delivery' ? '到貨' : '取貨'}：{pickupTimeLabel(order.checkout_site, order.pickup_time)} · 下單：{formatCreatedAt(order.created_at)}</p>
                                         </div>
                                         <span className="text-moon-muted">${order.final_price || order.total_price}</span>
                                     </div>

@@ -36,6 +36,8 @@ interface AdminOrder {
   promo_code: string | null;
   payment_method: string | null;
   delivery_method: string;
+  delivery_address: string | null;
+  delivery_notes: string | null;
   delivery_fee: number;
   admin_notes: string | null;
   status: string;
@@ -343,6 +345,18 @@ export default function AdminOrderEditPage() {
                 <p className="text-moon-text">{order.email}</p>
               </div>
             )}
+            {order.delivery_method === 'delivery' && (
+              <div className="col-span-2">
+                <p className="text-[10px] text-moon-muted mb-0.5">配送地址</p>
+                <p className="text-moon-text break-words select-text">{order.delivery_address || '未填地址，請向客人確認'}</p>
+              </div>
+            )}
+            {order.delivery_notes?.trim() && (
+              <div className="col-span-2">
+                <p className="text-[10px] text-moon-muted mb-0.5">客人備註</p>
+                <p className="text-moon-text whitespace-pre-wrap break-words">{order.delivery_notes}</p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -376,6 +390,9 @@ export default function AdminOrderEditPage() {
             onChange={e => setForm(p => ({ ...p, pickup_time: e.target.value }))}
             className="bg-moon-black border border-moon-border text-moon-text text-sm px-3 py-2 focus:outline-hidden focus:border-moon-accent transition-colors w-full sm:w-auto"
           />
+          {/^\d{4}-\d{2}-\d{2}$/.test(order.pickup_time) && (
+            <p className="mt-3 text-sm text-moon-text">這筆訂單只有日期 {order.pickup_time}，沒有時間，請向客人確認後補上。</p>
+          )}
           {isPickupTimeUnconfirmed(order.checkout_site, order.pickup_time) && (
             <p className="mt-3 text-sm text-moon-text">
               這筆地圖訂單沒有選取貨時間，13:00 是系統預填。請依 LINE 或試算表的約定填入實際時間；若真的是 13:00，請一併填結束時間。
