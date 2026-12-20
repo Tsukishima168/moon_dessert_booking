@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ensureAdmin } from '../../_utils/ensureAdmin';
 import { findAdminOrderById, type UpdateOrderPayload } from '@/src/repositories/order.repository';
+import { parseDeliveryTime } from '@/src/lib/business-days';
 import { OrderConflictError, updateAdminOrderWithStatusEffects } from '@/src/services/order-status-transition.service';
 
 const ALLOWED_STATUS = ['pending', 'paid', 'ready', 'completed', 'cancelled'];
@@ -61,7 +62,8 @@ export async function PATCH(
     if ('expected_updated_at' in body && body.expected_updated_at !== (existingOrder.updated_at ?? null)) {
       throw new OrderConflictError();
     }
-    if ('pickup_time' in body) {
+    const isDeliverySlot = existingOrder.delivery_method === 'delivery' && !!parseDeliveryTime(body.pickup_time)?.slot;
+    if ('pickup_time' in body && !isDeliverySlot) {
       const time = body.pickup_time;
       const date = typeof time === 'string' && /^\d{4}-\d{2}-\d{2}(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?:-(?:[01]\d|2[0-3]):[0-5]\d)?)?$/.test(time)
         ? new Date(time.slice(0, 10)) : null;

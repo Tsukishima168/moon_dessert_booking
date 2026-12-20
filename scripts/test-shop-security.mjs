@@ -797,6 +797,22 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   assert.deepEqual(race.map(res => res.status).sort(), [200,409]);
   assert.equal(syncs, 0);
   assert.match(discord.at(-1), /map\.kiwimu\.com/);
+  // 宅配單以「日期＋上午／下午」儲存，後台要能原樣改存；自取單不接受。
+  {
+    const ship = order('shop', 'ship', { delivery_method: 'delivery', pickup_time: '2027-02-09 上午' });
+    rows.push(ship);
+    for (const pickup_time of ['2027-02-10 下午', '2027-02-11 上午']) {
+      assert.equal((await patch('ship', { pickup_time })).status, 200);
+      assert.equal(ship.pickup_time, pickup_time);
+    }
+    for (const pickup_time of ['2027-02-31 上午', '2027-02-10 晚上', '下午', '2027-02-10 上午 下午']) {
+      assert.equal((await patch('ship', { pickup_time })).status, 400);
+    }
+    assert.equal((await patch('S', { pickup_time: '2027-02-10 上午' })).status, 400);
+    assert.equal(ship.pickup_time, '2027-02-11 上午');
+    rows.splice(rows.indexOf(ship), 1);
+    console.log('PASS admin delivery time keeps the 上午／下午 slot.');
+  }
   const text = await (await csv.GET(query('site=map&status=ready'))).text();
   assert.match(text, /checkout_site/);
   assert.equal(text.split('\n').length, 2);
