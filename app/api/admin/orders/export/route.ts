@@ -24,6 +24,9 @@ interface ExportOrder {
   total_price: number
   payment_method: string | null
   admin_notes: string | null
+  delivery_method: string | null
+  delivery_address: string | null
+  delivery_notes: string | null
 }
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -66,7 +69,7 @@ export async function GET(request: NextRequest) {
     for (let offset = 0; ; offset += batch) {
       let query = adminClient
         .from('orders')
-        .select('checkout_site, order_id, created_at, customer_name, phone, pickup_time, status, items, final_price, total_price, payment_method, admin_notes')
+        .select('checkout_site, order_id, created_at, customer_name, phone, pickup_time, status, items, final_price, total_price, payment_method, admin_notes, delivery_method, delivery_address, delivery_notes')
         .in('checkout_site', sites)
         .order('created_at', { ascending: false })
         .order('order_id', { ascending: false })
@@ -99,6 +102,9 @@ export async function GET(request: NextRequest) {
       'payment_method',
       'admin_notes',
       'checkout_site',
+      'delivery_method',
+      'delivery_address',
+      'customer_notes',
     ]
 
     const rows = orders.map(o => [
@@ -113,6 +119,9 @@ export async function GET(request: NextRequest) {
       csvEscape(o.payment_method),
       csvEscape(o.admin_notes),
       csvEscape(o.checkout_site),
+      csvEscape(o.delivery_method),
+      csvEscape(o.delivery_method === 'delivery' ? o.delivery_address : null),
+      csvEscape(o.delivery_notes),
     ])
 
     const csv = '\uFEFF' + [csvHeaders.join(','), ...rows.map(r => r.join(','))].join('\n')
