@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
 import type { AdminIdentity } from '@/app/api/admin/_utils/adminIdentity';
+import { ensureServerSession, getServerSessionUser } from '@/lib/client-auth';
 import { openPassportLogin } from '@/src/lib/auth-storage';
 
 /**
@@ -13,6 +14,19 @@ export default function AdminLoginGate({ identity }: { identity: AdminIdentity }
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+
+    // 瀏覽器已登入、伺服器卻讀不到時（例如整頁登入回來），補同步一次。
+    // 伺服器確認讀得到才重新載入，避免一直重整。
+    useEffect(() => {
+        if (identity !== 'signed_out') return;
+        let active = true;
+        void (async () => {
+            if (await ensureServerSession(4, 200) && await getServerSessionUser() && active) {
+                window.location.reload();
+            }
+        })();
+        return () => { active = false; };
+    }, [identity]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -53,7 +67,11 @@ export default function AdminLoginGate({ identity }: { identity: AdminIdentity }
         openPassportLogin({
             returnTo: window.location.href,
             intent: 'shop_admin_login',
-            onComplete: () => window.location.reload(),
+            onComplete: async () => {
+                // 先把登入同步給伺服器，再重新載入；否則後台會一直顯示未登入
+                await ensureServerSession(8, 250);
+                window.location.reload();
+            },
             onError: () => {
                 setLoading(false);
                 setError('登入未完成，請再試一次；若視窗被阻擋，請允許彈出視窗。');
