@@ -1,6 +1,14 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { isSameOriginMutation } from '@/src/lib/request-origin';
+import {
+  appendSharedCookies,
+  applyToCookieHeader,
+  readAuthCookies,
+  repairServerOnlyCookies,
+  toSharedCookies,
+  type CookieWrite,
+} from '@/src/lib/shared-auth-cookies';
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -15,32 +23,28 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  let cookieHeader = request.headers.get('cookie');
   let supabaseResponse = NextResponse.next({ request });
+  const pending: CookieWrite[] = [];
+  const saveCookies = (writes: CookieWrite[]) => {
+    if (!writes.length) return;
+    pending.push(...writes);
+    cookieHeader = applyToCookieHeader(cookieHeader, writes);
+    const headers = new Headers(request.headers);
+    headers.set('cookie', cookieHeader);
+    supabaseResponse = NextResponse.next({ request: { headers } });
+    appendSharedCookies(supabaseResponse.headers, pending, request.nextUrl);
+  };
+  saveCookies(repairServerOnlyCookies(cookieHeader));
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieEncoding: 'raw',
       cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          const hostname = request.nextUrl.hostname;
-          const shouldShareAcrossSubdomains =
-            hostname === 'kiwimu.com' || hostname.endsWith('.kiwimu.com');
-
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
-          supabaseResponse = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, {
-              ...options,
-              ...(shouldShareAcrossSubdomains ? { domain: '.kiwimu.com' } : {}),
-            })
-          );
-        },
+        getAll: () => readAuthCookies(cookieHeader),
+        setAll: cookiesToSet => saveCookies(toSharedCookies(cookiesToSet, cookieHeader)),
       },
     }
   );

@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOriginMutation } from '@/src/lib/request-origin';
+import { appendSharedCookies, readAuthCookies, toSharedCookies } from '@/src/lib/shared-auth-cookies';
 
 /**
  * POST /api/auth/set-session
@@ -21,26 +22,17 @@ export async function POST(request: NextRequest) {
         }
 
         const response = NextResponse.json({ success: true });
-        const hostname = request.nextUrl.hostname;
-        const shouldShareAcrossSubdomains =
-            hostname === 'kiwimu.com' || hostname.endsWith('.kiwimu.com');
+        const cookieHeader = request.headers.get('cookie');
 
         const supabase = createServerClient(
             process.env.NEXT_PUBLIC_SUPABASE_URL!,
             process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
             {
+                cookieEncoding: 'raw',
                 cookies: {
-                    getAll() {
-                        return request.cookies.getAll();
-                    },
-                    setAll(cookiesToSet) {
-                        cookiesToSet.forEach(({ name, value, options }) =>
-                            response.cookies.set(name, value, {
-                                ...options,
-                                ...(shouldShareAcrossSubdomains ? { domain: '.kiwimu.com' } : {}),
-                            })
-                        );
-                    },
+                    getAll: () => readAuthCookies(cookieHeader),
+                    setAll: cookiesToSet =>
+                        appendSharedCookies(response.headers, toSharedCookies(cookiesToSet, cookieHeader), request.nextUrl),
                 },
             }
         );
