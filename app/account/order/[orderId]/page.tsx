@@ -10,6 +10,7 @@ import { LoadingState } from '@/components/shared/loading-state';
 import { OrderSummaryCard } from '@/components/shared/order-summary-card';
 import { ProfileCard } from '@/components/shared/profile-card';
 import { Button } from '@/components/ui/button';
+import { mergeLinePayStatus, parsePaymentConfig, type PaymentConfig } from '@/src/lib/payment-config';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
 
 interface OrderItem {
@@ -38,6 +39,7 @@ interface Order {
   created_at: string;
   items: OrderItem[];
   promo_code?: string;
+  checkout_site?: string;
 }
 
 export default function OrderDetailPage() {
@@ -51,6 +53,20 @@ export default function OrderDetailPage() {
   const [isLinePayLoading, setIsLinePayLoading] = useState(false);
   const [linePayError, setLinePayError] = useState<string | null>(null);
   const [authLoginBusy, setAuthLoginBusy] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
+
+  // 付款方式以後台設定為準；讀不到設定時只顯示預設匯款帳號，不顯示 LINE Pay。
+  useEffect(() => {
+    let active = true;
+    const load = (url: string) =>
+      fetch(url).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+    void Promise.all([load('/api/settings'), load('/api/payment/linepay/status')]).then(([settings, linePay]) => {
+      if (!active) return;
+      const config = parsePaymentConfig(settings?.payment_settings);
+      setPaymentConfig(linePay ? mergeLinePayStatus(config, linePay) : { ...config, can_use_line_pay: false });
+    });
+    return () => { active = false; };
+  }, []);
 
   const fetchOrder = useCallback(async () => {
     try {
@@ -202,6 +218,7 @@ export default function OrderDetailPage() {
   }
 
   const createdDate = new Date(order.created_at).toLocaleDateString('zh-TW', {
+    timeZone: 'Asia/Taipei',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -332,24 +349,28 @@ export default function OrderDetailPage() {
               <p className="mb-4 text-sm shop-status-warning">
                 請盡快完成付款，以確保您的訂單能夠按時製作。
               </p>
-              <button
-                type="button"
-                onClick={handleLinePayRetry}
-                disabled={isLinePayLoading}
-                className="mb-4 flex w-full items-center justify-center rounded-lg bg-[#00B900] px-4 py-3 text-sm font-medium tracking-widest text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isLinePayLoading ? '前往 LINE Pay 中...' : '使用 LINE Pay 付款'}
-              </button>
+              {paymentConfig?.can_use_line_pay && order.checkout_site === 'shop' && (
+                <button
+                  type="button"
+                  onClick={handleLinePayRetry}
+                  disabled={isLinePayLoading}
+                  className="mb-4 flex w-full items-center justify-center rounded-lg bg-[#00B900] px-4 py-3 text-sm font-medium tracking-widest text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLinePayLoading ? '前往 LINE Pay 中...' : '使用 LINE Pay 付款'}
+                </button>
+              )}
               {linePayError ? (
                 <p className="mb-4 text-sm shop-status-error">{linePayError}</p>
               ) : null}
-              <div className="space-y-2 text-sm shop-status-warning">
-                <p className="font-semibold">匯款方式:</p>
-                <p>銀行: 連線商業銀行</p>
-                <p>帳號: 111007479473</p>
-                <p>戶名: 陳鵬文</p>
-                <p className="mt-2 text-xs">請在備註欄中輸入訂單編號: <span className="font-mono">{order.order_id}</span></p>
-              </div>
+              {paymentConfig?.bank_transfer && (
+                <div className="space-y-2 text-sm shop-status-warning">
+                  <p className="font-semibold">匯款方式:</p>
+                  <p>銀行: {paymentConfig.bank_name}（{paymentConfig.bank_code}）</p>
+                  <p>帳號: {paymentConfig.bank_account}</p>
+                  <p className="mt-2 text-xs">請在備註欄中輸入訂單編號: <span className="font-mono">{order.order_id}</span></p>
+                </div>
+              )}
+              <p className="mt-4 text-xs shop-status-warning">已經付款的話，請不要重複付款；想確認款項，請透過 LINE 聯絡我們。</p>
             </div>
           )}
         </div>

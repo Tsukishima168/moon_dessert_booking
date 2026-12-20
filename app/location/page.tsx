@@ -67,9 +67,9 @@ export default function LocationPage() {
 
         {/* 自取時段 */}
         <section className="brand-section border-t border-moon-border/40">
-          <SectionHeading className="mb-8 sm:mb-12" title="自取時段" subtitle="與門市營業時間分開安排" />
+          <SectionHeading className="mb-8 sm:mb-12" title="自取時段" subtitle="依門市營業時間安排" />
           <p className="brand-body text-sm sm:text-base text-moon-muted max-w-2xl mx-auto text-center">
-            預訂取貨請從結帳頁當時開放的日期與時段選擇，並依訂單內容到店。如需提早、延後或變更取貨安排，請先透過 LINE 確認。
+            週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00；週一公休。實際可選的日期與時段以結帳頁為準，請依訂單內容到店。如需提早、延後或變更取貨安排，請先透過 LINE 確認。
           </p>
         </section>
 

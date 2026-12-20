@@ -6,7 +6,7 @@ import type { OrderItem, PromoCodeValidation } from '@/lib/supabase'
 import { insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
 import { after } from 'next/server'
-import { DAY_BLOCK_MESSAGE, getDayBlock } from '@/src/lib/business-days'
+import { DAY_BLOCK_MESSAGE, DELIVERY_TIME_SLOTS, getDayBlock, isDateKey, pickupSlotsFor } from '@/src/lib/business-days'
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
 import {
   evaluateMenuItemAvailability,
@@ -122,13 +122,23 @@ function getFirstRpcRow<T>(data: unknown): T | null {
   return Array.isArray(data) && data.length > 0 ? (data[0] as T) : null
 }
 
-function extractPickupDate(pickupTime: string): string {
-  const match = pickupTime.trim().match(/^(\d{4}-\d{2}-\d{2})(?:\s+.+)?$/)
-  if (!match) {
+function parsePickupTime(pickupTime: unknown): { date: string; slot: string } {
+  const [date, slot = ''] = typeof pickupTime === 'string' ? pickupTime.trim().split(/\s+/) : []
+  if (!isDateKey(date)) {
     throw new OrderValidationError('取貨日期格式錯誤')
   }
 
-  return match[1]
+  return { date, slot }
+}
+
+/** 時段要和結帳頁提供的選項一致，不採信瀏覽器送來的任意文字。 */
+function assertTimeSlot(date: string, slot: string, method: 'pickup' | 'delivery'): void {
+  const slots = method === 'pickup' ? pickupSlotsFor(date) : DELIVERY_TIME_SLOTS
+  if (!slots.includes(slot)) {
+    throw new OrderValidationError(
+      method === 'pickup' ? '這一天沒有這個取貨時段，請重新選擇' : '請重新選擇到貨時段'
+    )
+  }
 }
 
 function normalizeDeliveryMethod(
@@ -267,12 +277,13 @@ async function assertNotClosedDay(pickupDate: string, method: 'pickup' | 'delive
 }
 
 async function validateOrderAvailability(
-  pickupTime: string,
+  pickupTime: unknown,
   normalizedDeliveryMethod: 'pickup' | 'delivery',
   items: CanonicalOrderItem[]
 ): Promise<'pickup' | 'delivery'> {
-  const pickupDate = extractPickupDate(pickupTime)
+  const { date: pickupDate, slot } = parsePickupTime(pickupTime)
   await assertNotClosedDay(pickupDate, normalizedDeliveryMethod)
+  assertTimeSlot(pickupDate, slot, normalizedDeliveryMethod)
   const adminClient = createAdminClient()
 
   const { data: reservationData, error: reservationError } = await adminClient.rpc(
@@ -429,6 +440,9 @@ export async function createOrder(
     throw new OrderValidationError('目前未開放宅配')
   }
   if (normalizedDeliveryMethod === 'delivery') {
+    if (typeof input.delivery_address !== 'string' || !input.delivery_address.trim()) {
+      throw new OrderValidationError('請填寫宅配地址')
+    }
     const pickupOnlyItem = canonicalItems.find((item) => item.pickup_only)
     if (pickupOnlyItem) {
       throw new OrderValidationError(`商品「${pickupOnlyItem.name}」僅限門市自取，請改選門市自取或移除該商品`)

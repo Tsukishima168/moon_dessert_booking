@@ -253,7 +253,7 @@ const serviceStubs = {
   },
 };
 const service = load('src/services/order.service.ts', serviceStubs);
-const orderInput = { customer_name: 'fixture customer', phone: '1234567890', pickup_time: '2099-01-02 12:00',
+const orderInput = { customer_name: 'fixture customer', phone: '1234567890', pickup_time: '2099-01-02 13:00-14:00',
   items: [{ id: 'menu-variant', name: 'fixture-dessert', quantity: 1, price: 1 }],
   promo_code: 'FIXTURE', total_price: 1, payment_date: '2099-01-01' };
 await assert.rejects(service.createOrder(orderInput, null), error => error.name === 'OrderPersistenceUncertainError');
@@ -307,6 +307,17 @@ assert.equal((await orderOn('2027-02-08')).finalPrice, 99);
 await assert.rejects(orderOn('2027-02-15'), error => error.name === 'OrderValidationError' && /公休/.test(error.message));
 await assert.rejects(orderOn('2027-01-21'), error => error.name === 'OrderValidationError' && /店休/.test(error.message));
 await assert.rejects(orderOn('2027-02-08', { delivery_method: 'delivery', delivery_address: 'fixture' }), error => error.name === 'OrderValidationError' && /宅配/.test(error.message));
+// 時段、日期與宅配地址都由伺服器再檢查一次。2027-02-09 週二、02-06 週六、02-07 週日。
+const refuses = (promise, pattern) => assert.rejects(promise, error => error.name === 'OrderValidationError' && pattern.test(error.message));
+const at = (pickup_time, extra = {}) => orderOn('', { pickup_time, ...extra });
+assert.equal((await at('2027-02-06 18:00-19:00')).finalPrice, 99);
+assert.equal((await at('2027-02-07 11:00-12:00')).finalPrice, 99);
+for (const bad of ['2027-02-09 11:00-12:00', '2027-02-07 18:00-19:00', '2027-02-09 03:00', '2027-02-09 上午', '2027-02-09']) await refuses(at(bad), /取貨時段/);
+for (const bad of ['2027-02-31 14:00-15:00', '2027-2-9 14:00-15:00', 'x', 20270209]) await refuses(at(bad), /日期格式/);
+const ship = { delivery_method: 'delivery', delivery_address: '台南市安南區測試路 1 號' };
+assert.equal((await at('2027-02-09 上午', ship)).finalPrice, 249);
+await refuses(at('2027-02-09 14:00-15:00', ship), /到貨時段/);
+for (const delivery_address of [undefined, '', '   ', {}]) await refuses(at('2027-02-09 上午', { ...ship, delivery_address }), /宅配地址/);
 
 // 0 元規格＝門市限定：伺服器必須拒絕，且不得寫入訂單（2026-10-17 抹茶拿鐵 $0 可下單）。
 let zeroPersisted = 0;
