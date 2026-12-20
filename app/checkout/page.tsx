@@ -378,7 +378,12 @@ export default function CheckoutPage() {
           setReservationRules(settings.reservation_rules);
           setDayRules(parseBusinessDayRules(settings.business_hours));
           setLockedDates(parseLockedDates(settings.daily_capacity));
-          setDeliveryConfig(parseDeliveryConfig(settings.delivery_settings));
+          // /api/settings 讀資料庫失敗時會回 200 {}，沒有宅配設定就當作載入失敗，不顯示預設運費
+          if (isRecord(settings.delivery_settings)) {
+            setDeliveryConfig(parseDeliveryConfig(settings.delivery_settings));
+          } else {
+            setDeliveryConfigFailed(true);
+          }
           setMinOrderAmount(parseMinOrderAmount(settings.order_rules));
 
           let resolvedPaymentConfig = parsedPaymentConfig;
