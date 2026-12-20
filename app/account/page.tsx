@@ -282,7 +282,7 @@ export default function AccountPage() {
               <SummaryCard
                 label="會員點數"
                 value={`${points} 點`}
-                hint="下次活動可直接使用"
+                hint="登入後新成立的商城自取訂單，確認收款並完成取貨後，實付每滿 NT$100 累積 1 點。"
               />
               <SummaryCard
                 label="累積訂單"

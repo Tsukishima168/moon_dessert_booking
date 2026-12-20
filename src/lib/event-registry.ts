@@ -16,7 +16,6 @@
 import { EventBus } from './event-bus';
 
 // ─── Commerce Core Handlers ─────────────────────────────────────────────────
-import { handleOrderCreated } from '@/src/handlers/reward.handler';
 import { handleOrderCreatedN8n } from '@/src/modules/notifications/n8n.handler';
 import { handleOrderCreatedNotifications } from '@/src/modules/notifications/order-created.handler';
 import {
@@ -55,7 +54,7 @@ export function registerAllEventHandlers(): void {
   globalForRegistry.__kiwimuEventsRegistered = true;
 
   // ─── Commerce Core ──────────────────────────────────────────────
-  EventBus.on('order.created', handleOrderCreated);   // → 加積分
+  // 會員取貨點數由 shop_pickup_points_after_order 在確認收款與完成後原子入帳。
   EventBus.on('order.created', handleOrderCreatedN8n); // → N8N 訂單同步
   EventBus.on('order.created', handleOrderCreatedNotifications); // → 店家 Discord
   EventBus.on('order.created', handleOrderCreatedEmail);   // → 訂單確認信

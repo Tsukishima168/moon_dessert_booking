@@ -409,7 +409,6 @@ const linkageStubs = {
   '@/src/services/settings.service': { ...serviceStubs['@/src/services/settings.service'],
     getNotificationSettings: async () => ({ order_created: { discord: true } }),
   },
-  '@/src/handlers/reward.handler': { handleOrderCreated: async () => {} },
   '@/src/modules/notifications/n8n.handler': { handleOrderCreatedN8n() { throw new Error('Fixture synchronous handler failure'); } },
   '@/src/modules/notifications/email.handler': { handleOrderCreatedEmail: async () => { emailEvents++; }, handleOrderStatusUpdatedEmail: async () => {} },
   '@/src/modules/marketing/automation.handler': { handleOrderCreatedAutomation: async () => {} },

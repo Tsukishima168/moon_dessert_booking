@@ -26,6 +26,7 @@ jobs:
           sudo apt-get install -y postgresql
           pg_config --bindir >> "$GITHUB_PATH"
       - run: npm run test:promotions:db
+      - run: bash scripts/test-pickup-points.sh
       - name: Build with offline fixtures
         run: npm run build
         env:
