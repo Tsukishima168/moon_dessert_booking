@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import { Loader2, Lock } from 'lucide-react';
+import type { AdminIdentity } from '@/app/api/admin/_utils/adminIdentity';
+import { openPassportLogin } from '@/src/lib/auth-storage';
 
 /**
- * 獨立的後台密碼登入頁面。
- * 與前端 Supabase 會員登入完全分離。
+ * 後台登入頁：先用名單內的 Google 帳號登入，再輸入後台密碼。
  */
-export default function AdminLoginGate() {
+export default function AdminLoginGate({ identity }: { identity: AdminIdentity }) {
+    const needsGoogle = identity === 'signed_out' || identity === 'not_allowed';
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -39,6 +41,26 @@ export default function AdminLoginGate() {
         }
     };
 
+    const handleGoogle = async () => {
+        if (loading) return;
+        setLoading(true);
+        setError('');
+        if (identity === 'not_allowed') {
+            // 先登出目前帳號，登入視窗才不會直接沿用
+            const { supabase } = await import('@/lib/supabase');
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
+        openPassportLogin({
+            returnTo: window.location.href,
+            intent: 'shop_admin_login',
+            onComplete: () => window.location.reload(),
+            onError: () => {
+                setLoading(false);
+                setError('登入未完成，請再試一次；若視窗被阻擋，請允許彈出視窗。');
+            },
+        });
+    };
+
     return (
         <div className="min-h-screen bg-moon-black flex items-center justify-center p-4">
             <div className="w-full max-w-sm space-y-6">
@@ -48,10 +70,29 @@ export default function AdminLoginGate() {
                         管理後台
                     </h1>
                     <p className="text-moon-muted text-xs tracking-wide">
-                        請輸入管理員密碼
+                        {needsGoogle ? '第 1 步：用有後台權限的 Google 帳號登入' : '請輸入管理員密碼'}
                     </p>
                 </div>
 
+                {needsGoogle ? (
+                    <div className="space-y-4">
+                        {(error || identity === 'not_allowed') && (
+                            <p role="alert" className="text-red-400 text-xs text-center">
+                                {error || '目前登入的帳號沒有後台權限，請換一個帳號。'}
+                            </p>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => void handleGoogle()}
+                            disabled={loading}
+                            className="w-full bg-moon-accent text-moon-black py-3 text-sm tracking-widest font-medium hover:bg-white transition-all disabled:opacity-50"
+                        >
+                            {loading ? (
+                                <Loader2 className="animate-spin w-4 h-4 mx-auto" />
+                            ) : identity === 'not_allowed' ? '換 Google 帳號' : '使用 Google 登入'}
+                        </button>
+                    </div>
+                ) : (
                 <form onSubmit={handleLogin} className="space-y-4">
                     <input
                         type="password"
@@ -78,6 +119,7 @@ export default function AdminLoginGate() {
                         )}
                     </button>
                 </form>
+                )}
             </div>
         </div>
     );
