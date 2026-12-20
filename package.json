@@ -6,6 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "test:economy-v2": "./scripts/test-economy-v2.sh",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
