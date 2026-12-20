@@ -19,7 +19,7 @@ type PrivacySection = { title: string; body: string };
 const SECTIONS: PrivacySection[] = [
   {
     title: '訂購資料',
-    body: '結帳時會請您填寫姓名、聯絡電話與 Email；選擇宅配時另需提供縣市、區域及詳細地址。您也可以填寫訂單備註，並自行選擇是否接收優惠資訊。',
+    body: '結帳時會請您填寫姓名、聯絡電話與 Email；若恢復宅配，選擇宅配時另需提供縣市、區域及詳細地址。您也可以填寫訂單備註，並自行選擇是否接收優惠資訊。',
   },
   {
     title: '資料的用途',
@@ -39,7 +39,7 @@ const SECTIONS: PrivacySection[] = [
   },
   {
     title: '服務提供者',
-    body: '網站使用 Supabase 及 Vercel 提供資料儲存、登入與網站服務，並透過 Resend 處理 Email 通知。選用 LINE Pay 付款時，付款所需資訊會交由 LINE Pay 處理。',
+    body: '網站使用 Supabase 及 Vercel 提供資料儲存、登入與網站服務，並透過 Resend 處理 Email 通知。',
   },
   {
     title: '資料查詢與處理需求',
@@ -65,6 +65,9 @@ export default function PrivacyPage() {
           </h1>
           <p className="brand-body text-sm sm:text-base text-moon-text/90 max-w-2xl mx-auto">
             這裡說明您在訂購與使用會員服務時提供的資料、網站使用的服務，以及資料相關問題的聯絡方式。
+          </p>
+          <p className="brand-body text-sm sm:text-base text-moon-gold max-w-2xl mx-auto mt-4">
+            目前宅配暫停開放，僅提供門市自取。
           </p>
         </div>
       </section>

@@ -82,7 +82,8 @@ function parseDeliveryConfig(raw: unknown): DeliveryConfig {
     delivery_fee: typeof o.delivery_fee === 'number' ? o.delivery_fee : 150,
     free_delivery_threshold:
       typeof o.free_delivery_threshold === 'number' ? o.free_delivery_threshold : 2000,
-    delivery_available: typeof o.delivery_available === 'boolean' ? o.delivery_available : true,
+    // 宅配採 fail closed：只有後台明確寫入 true 才開放（伺服器端另有把關）
+    delivery_available: o.delivery_available === true,
     pickup_available: typeof o.pickup_available === 'boolean' ? o.pickup_available : true,
   };
 }
@@ -134,6 +135,7 @@ export default function CheckoutPage() {
   const [dayRules, setDayRules] = useState<BusinessDayRules>(() => parseBusinessDayRules(null));
   const [lockedDates, setLockedDates] = useState<string[]>([]);
   const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig | null>(null);
+  const [deliveryConfigFailed, setDeliveryConfigFailed] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
   const [minOrderAmount, setMinOrderAmount] = useState(0);
   const [dateValidation, setDateValidation] = useState<{ valid: boolean; reason: string } | null>(null);
@@ -393,8 +395,11 @@ export default function CheckoutPage() {
           if (active) {
             setPaymentConfig(resolvedPaymentConfig);
           }
+        } else if (active) {
+          setDeliveryConfigFailed(true);
         }
       } catch (error) {
+        if (active) setDeliveryConfigFailed(true);
         console.error('載入預訂規則錯誤:', error);
       }
     };
@@ -432,7 +437,9 @@ export default function CheckoutPage() {
   const pickupAvailable = deliveryConfig?.pickup_available ?? true;
   const pickupOnlyCartItems = items.filter((item) => pickupOnlyMenuIds.has(getMenuItemIdFromCartItemId(item.id)));
   const deliveryBlockedByCart = pickupOnlyCartItems.length > 0;
-  const deliveryAvailable = (deliveryConfig?.delivery_available ?? true) && !deliveryBlockedByCart;
+  // 設定尚未載入或載入失敗時不開放宅配（fail closed）；自取不受影響
+  const deliveryConfigLoading = !deliveryConfig && !deliveryConfigFailed;
+  const deliveryAvailable = (deliveryConfig?.delivery_available ?? false) && !deliveryBlockedByCart;
   const hasAvailableDeliveryMethod = pickupAvailable || deliveryAvailable;
   const bankTransferAvailable = paymentConfig?.bank_transfer ?? true;
   const watchedPickupDate = watch('pickup_date');
@@ -1258,11 +1265,11 @@ export default function CheckoutPage() {
                   <label className={`border p-4 text-center transition-all ${!deliveryAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'delivery' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="delivery" {...register('delivery_method')} disabled={!deliveryAvailable} className="sr-only" />
                     <div className="text-xl mb-1">🚚</div>
-                    <div className="text-xs">{`宅配 (+$${deliveryConfig?.delivery_fee ?? 150})`}</div>
-                    {!deliveryAvailable && <div className="mt-1 text-xs text-moon-muted">{deliveryBlockedByCart ? '含僅自取商品' : '暫停開放'}</div>}
+                    <div className="text-xs">{deliveryConfig ? `宅配 (+$${deliveryConfig.delivery_fee})` : '宅配'}</div>
+                    {!deliveryAvailable && <div className="mt-1 text-xs text-moon-muted">{deliveryBlockedByCart ? '含僅自取商品' : deliveryConfigLoading ? '確認中' : deliveryConfigFailed ? '暫時無法選擇' : '暫停開放'}</div>}
                   </label>
                 </div>
-                {deliveryBlockedByCart && (deliveryConfig?.delivery_available ?? true) && (
+                {deliveryBlockedByCart && deliveryConfig?.delivery_available && (
                   <p className="text-xs text-moon-muted">
                     {`「${pickupOnlyCartItems.map((item) => item.name).join('」、「')}」僅限門市自取，購物車有這些商品時無法宅配。`}
                   </p>

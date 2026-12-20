@@ -36,7 +36,7 @@ const SECTIONS: TermsSection[] = [
   },
   {
     title: '取貨與配送',
-    body: '請依訂單選擇的日期及時段安排取貨。宅配是否開放、可配送地點、運費及到貨安排，請在訂購前確認；特殊需求請透過 LINE 聯繫。',
+    body: '請依訂單選擇的日期及時段安排取貨。目前宅配暫停開放，僅提供門市自取。恢復宅配時，可配送地點、運費及到貨安排將於結帳頁公告；特殊需求請透過 LINE 聯繫。',
   },
   {
     title: '訂單變更與售後',
@@ -66,6 +66,9 @@ export default function TermsPage() {
           </h1>
           <p className="brand-body text-sm sm:text-base text-moon-text/90 max-w-2xl mx-auto">
             訂購前請確認商品、付款及取貨資訊。有特殊需求或訂單問題，歡迎透過 LINE 聯繫月島甜點。
+          </p>
+          <p className="brand-body text-sm sm:text-base text-moon-gold max-w-2xl mx-auto mt-4">
+            目前宅配暫停開放，僅提供門市自取。
           </p>
         </div>
       </section>

@@ -37,8 +37,11 @@ export default function MobileCartBar() {
   if (hidden) return null;
 
   return (
+    <>
+    {/* 頁底留白：固定列高度（約 74px）加安全區，捲到底時頁尾不被遮住；沒商品時整段不渲染 */}
+    <div aria-hidden className="md:hidden" style={{ height: 'calc(76px + env(safe-area-inset-bottom))' }} />
     <div
-      className="shop-mobile-cart fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-moon-border bg-moon-black/95 backdrop-blur-xs animate-fadeIn"
+      className="shop-mobile-cart fixed bottom-0 inset-x-0 z-30 md:hidden border-t border-moon-border bg-moon-black animate-fadeIn"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="flex items-stretch gap-3 p-3">
@@ -82,5 +85,6 @@ export default function MobileCartBar() {
         </Link>
       </div>
     </div>
+    </>
   );
 }
