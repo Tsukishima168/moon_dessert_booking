@@ -9,7 +9,6 @@ interface SiteAnalyticsRow {
   key: string;
   label: string;
   hostname: string;
-  searchConsoleSiteUrl: string;
   supabaseSite: string;
   ga4: {
     activeUsers: number;
@@ -55,6 +54,18 @@ const RANGES: Array<{ value: AnalyticsRange; label: string }> = [
   { value: '90d', label: '90 天' },
 ];
 
+const EVENT_LABELS: Record<string, string> = {
+  site_visited: '來逛網站',
+  quiz_completed: '做完測驗',
+  session_restored: '回來繼續使用',
+  gacha_played: '玩線上扭蛋',
+  stamp_earned: '集到印章',
+  login_success: '登入會員',
+  order_placed: '送出訂單',
+  store_staff_login: '店員登入',
+  store_staff_login_failed: '店員登入失敗',
+};
+
 export default function SiteAnalyticsPage() {
   const [range, setRange] = useState<AnalyticsRange>('28d');
   const [data, setData] = useState<SiteAnalyticsResponse | null>(null);
@@ -76,6 +87,8 @@ export default function SiteAnalyticsPage() {
       { activeUsers: 0, sessions: 0, pageViews: 0, clicks: 0, impressions: 0, supabaseEvents: 0, trackedUsers: 0 },
     );
   }, [data]);
+
+  const searchReady = data?.credentials.searchConsole ?? false;
 
   useEffect(() => {
     fetchAnalytics();
@@ -101,7 +114,7 @@ export default function SiteAnalyticsPage() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-8">
           <div>
             <h1 className="text-2xl font-light text-moon-accent tracking-wider mb-2">站點成效</h1>
-            <p className="text-sm text-moon-muted">GA4 流量、Search Console 搜尋曝光與 Supabase 會員事件</p>
+            <p className="text-sm text-moon-muted">五個網站有多少人來、Google 搜尋看到幾次、會員做了什麼</p>
           </div>
           <div className="flex items-center gap-2">
             {RANGES.map((item) => (
@@ -127,20 +140,14 @@ export default function SiteAnalyticsPage() {
         {data && (
           <div className="mb-6 flex flex-wrap items-center gap-3 text-xs text-moon-muted">
             <span>區間：{data.startDate} 到 {data.endDate}</span>
-            <span>GA4 Property：{data.ga4PropertyId}</span>
-            <span className={data.credentials.ga4 ? 'text-green-400' : 'text-yellow-400'}>
-              GA4 credential {data.credentials.ga4 ? 'ready' : 'missing'}
-            </span>
-            <span className={data.credentials.searchConsole ? 'text-green-400' : 'text-yellow-400'}>
-              Search Console credential {data.credentials.searchConsole ? 'ready' : 'missing'}
-            </span>
+            <span>Google 的數據會晚兩天，所以只算到前天。</span>
           </div>
         )}
 
         {(error || (data?.errors.length || 0) > 0) && (
           <div className="mb-6 border border-yellow-500/40 bg-yellow-500/10 p-4 text-sm text-yellow-200">
             <div className="flex items-start gap-3">
-              <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />
+              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
               <div className="space-y-1">
                 {error && <p>{error}</p>}
                 {data?.errors.map((item) => <p key={item}>{item}</p>)}
@@ -154,13 +161,13 @@ export default function SiteAnalyticsPage() {
         ) : data ? (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-4 mb-8">
-              <MetricCard icon={<Activity size={28} />} label="活躍使用者" value={formatNumber(totals.activeUsers)} tone="text-moon-accent" />
-              <MetricCard icon={<BarChart3 size={28} />} label="Sessions" value={formatNumber(totals.sessions)} tone="text-blue-400" />
-              <MetricCard icon={<Eye size={28} />} label="Page Views" value={formatNumber(totals.pageViews)} tone="text-green-400" />
-              <MetricCard icon={<MousePointerClick size={28} />} label="搜尋點擊" value={formatNumber(totals.clicks)} tone="text-purple-400" />
-              <MetricCard icon={<Search size={28} />} label="搜尋曝光" value={formatNumber(totals.impressions)} tone="text-yellow-300" />
-              <MetricCard icon={<Database size={28} />} label="Supabase Events" value={formatNumber(totals.supabaseEvents)} tone="text-cyan-300" />
-              <MetricCard icon={<Users size={28} />} label="追蹤會員" value={formatNumber(totals.trackedUsers)} tone="text-emerald-300" />
+              <MetricCard icon={<Activity size={28} />} label="來站人數" hint="五站相加，同一人逛兩站會算兩次" value={formatNumber(totals.activeUsers)} tone="text-moon-accent" />
+              <MetricCard icon={<BarChart3 size={28} />} label="來站次數" hint="同一人隔一陣子再來，會再算一次" value={formatNumber(totals.sessions)} tone="text-blue-400" />
+              <MetricCard icon={<Eye size={28} />} label="看過的頁數" hint="所有人看過的頁面總數" value={formatNumber(totals.pageViews)} tone="text-green-400" />
+              <MetricCard icon={<MousePointerClick size={28} />} label="搜尋點擊" hint="在 Google 搜尋點進來" value={searchReady ? formatNumber(totals.clicks) : '—'} tone="text-purple-400" />
+              <MetricCard icon={<Search size={28} />} label="搜尋曝光" hint="出現在 Google 搜尋結果" value={searchReady ? formatNumber(totals.impressions) : '—'} tone="text-yellow-300" />
+              <MetricCard icon={<Database size={28} />} label="互動紀錄" hint="做測驗、集章、下單等動作" value={formatNumber(totals.supabaseEvents)} tone="text-cyan-300" />
+              <MetricCard icon={<Users size={28} />} label="登入會員" hint="有留下互動紀錄的會員，各站相加" value={formatNumber(totals.trackedUsers)} tone="text-emerald-300" />
             </div>
 
             <div className="border border-moon-border bg-moon-dark/70 overflow-x-auto">
@@ -168,16 +175,16 @@ export default function SiteAnalyticsPage() {
                 <thead>
                   <tr className="text-left border-b border-moon-border text-moon-muted">
                     <th className="px-4 py-3 font-normal">站點</th>
-                    <th className="px-4 py-3 font-normal text-right">活躍使用者</th>
-                    <th className="px-4 py-3 font-normal text-right">Sessions</th>
-                    <th className="px-4 py-3 font-normal text-right">Page Views</th>
+                    <th className="px-4 py-3 font-normal text-right">來站人數</th>
+                    <th className="px-4 py-3 font-normal text-right">來站次數</th>
+                    <th className="px-4 py-3 font-normal text-right">看過的頁數</th>
                     <th className="px-4 py-3 font-normal text-right">搜尋點擊</th>
                     <th className="px-4 py-3 font-normal text-right">搜尋曝光</th>
-                    <th className="px-4 py-3 font-normal text-right">CTR</th>
-                    <th className="px-4 py-3 font-normal text-right">平均排名</th>
-                    <th className="px-4 py-3 font-normal text-right">Supabase 事件</th>
-                    <th className="px-4 py-3 font-normal text-right">追蹤會員</th>
-                    <th className="px-4 py-3 font-normal">Top Events</th>
+                    <th className="px-4 py-3 font-normal text-right">搜尋點擊率</th>
+                    <th className="px-4 py-3 font-normal text-right">搜尋平均排名</th>
+                    <th className="px-4 py-3 font-normal text-right">互動紀錄</th>
+                    <th className="px-4 py-3 font-normal text-right">登入會員</th>
+                    <th className="px-4 py-3 font-normal">最常見的動作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,9 +193,8 @@ export default function SiteAnalyticsPage() {
                       <td className="px-4 py-4">
                         <p className="text-moon-text font-medium">{site.label}</p>
                         <p className="text-xs text-moon-muted">{site.hostname}</p>
-                        <p className="text-xs text-moon-muted">Supabase: {site.supabaseSite}</p>
                         {site.searchConsole.error && (
-                          <p className="text-xs text-yellow-300 mt-1">{site.searchConsole.error}</p>
+                          <p className="text-xs text-yellow-300 mt-1">讀不到搜尋數據：{site.searchConsole.error}</p>
                         )}
                         {site.supabase.error && (
                           <p className="text-xs text-yellow-300 mt-1">{site.supabase.error}</p>
@@ -197,10 +203,10 @@ export default function SiteAnalyticsPage() {
                       <td className="px-4 py-4 text-right text-moon-accent">{formatNumber(site.ga4.activeUsers)}</td>
                       <td className="px-4 py-4 text-right text-blue-400">{formatNumber(site.ga4.sessions)}</td>
                       <td className="px-4 py-4 text-right text-green-400">{formatNumber(site.ga4.screenPageViews)}</td>
-                      <td className="px-4 py-4 text-right text-purple-400">{formatNumber(site.searchConsole.clicks)}</td>
-                      <td className="px-4 py-4 text-right text-yellow-300">{formatNumber(site.searchConsole.impressions)}</td>
-                      <td className="px-4 py-4 text-right text-moon-text">{site.searchConsole.ctr}%</td>
-                      <td className="px-4 py-4 text-right text-moon-text">{site.searchConsole.position}</td>
+                      <td className="px-4 py-4 text-right text-purple-400">{site.searchConsole.error ? '—' : formatNumber(site.searchConsole.clicks)}</td>
+                      <td className="px-4 py-4 text-right text-yellow-300">{site.searchConsole.error ? '—' : formatNumber(site.searchConsole.impressions)}</td>
+                      <td className="px-4 py-4 text-right text-moon-text">{site.searchConsole.impressions ? `${site.searchConsole.ctr}%` : '—'}</td>
+                      <td className="px-4 py-4 text-right text-moon-text">{site.searchConsole.impressions ? site.searchConsole.position : '—'}</td>
                       <td className="px-4 py-4 text-right text-cyan-300">
                         <div>{formatNumber(site.supabase.eventCount)}</div>
                         {site.supabase.latestEventAt && (
@@ -213,7 +219,7 @@ export default function SiteAnalyticsPage() {
                           <div className="flex flex-col gap-1">
                             {site.supabase.topEvents.map((event) => (
                               <span key={event.eventType} className="whitespace-nowrap">
-                                {event.eventType}: <span className="text-moon-text">{formatNumber(event.count)}</span>
+                                {EVENT_LABELS[event.eventType] || event.eventType}：<span className="text-moon-text">{formatNumber(event.count)}</span>
                               </span>
                             ))}
                           </div>
@@ -236,11 +242,13 @@ export default function SiteAnalyticsPage() {
 function MetricCard({
   icon,
   label,
+  hint,
   value,
   tone,
 }: {
   icon: React.ReactNode;
   label: string;
+  hint: string;
   value: string;
   tone: string;
 }) {
@@ -253,6 +261,7 @@ function MetricCard({
         </div>
         <div className={`${tone} opacity-50`}>{icon}</div>
       </div>
+      <p className="text-xs text-moon-muted mt-2">{hint}</p>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import type {
   NotificationSettings,
   BusinessHours,
 } from '@/src/services/settings.service';
+import { parseDateListInput } from '@/src/lib/business-days';
 
 interface ResolvedSettings {
   store_info: StoreInfo;
@@ -33,7 +34,7 @@ interface ResolvedSettings {
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 const inputCls =
-  'w-full bg-moon-black border border-moon-border px-4 py-3 text-moon-text focus:outline-none focus:border-moon-accent';
+  'w-full bg-moon-black border border-moon-border px-4 py-3 text-moon-text focus:outline-hidden focus:border-moon-accent';
 
 const LINE_PAY_STATUS_OPTIONS: Array<{
   value: LinePayStatus;
@@ -400,8 +401,13 @@ function NotificationSection({
         <div className="border-t border-moon-border/40 pt-4">
           <p className="text-sm text-moon-text mb-2">取貨提醒</p>
           <Toggle
+            checked={f.pickup_reminder.email}
+            onChange={(v) => setF((p) => ({ ...p, pickup_reminder: { ...p.pickup_reminder, email: v } }))}
+            label="前一天晚上 8 點寄信提醒到店取貨（地圖與商城）"
+          />
+          <Toggle
             checked={f.pickup_reminder.discord}
-            onChange={(v) => setF((p) => ({ ...p, pickup_reminder: { discord: v } }))}
+            onChange={(v) => setF((p) => ({ ...p, pickup_reminder: { ...p.pickup_reminder, discord: v } }))}
             label="Discord 通知店家"
           />
         </div>
@@ -422,9 +428,12 @@ function BusinessHoursSection({
 }) {
   const [f, setF] = useState<BusinessHours>(value);
   const [closuresText, setClosuresText] = useState(value.special_closures.join(', '));
+  const [openingsText, setOpeningsText] = useState(value.special_openings.join(', '));
+  const [dateError, setDateError] = useState('');
   useEffect(() => {
     setF(value);
     setClosuresText(value.special_closures.join(', '));
+    setOpeningsText(value.special_openings.join(', '));
   }, [value]);
   const toggleDay = (i: number) =>
     setF((p) => ({
@@ -433,11 +442,22 @@ function BusinessHoursSection({
         ? p.closed_days.filter((x) => x !== i)
         : [...p.closed_days, i].sort((a, b) => a - b),
     }));
-  const handleSave = () =>
-    onSave({
-      ...f,
-      special_closures: closuresText.split(',').map((s) => s.trim()).filter(Boolean),
-    });
+  const handleSave = () => {
+    const closures = parseDateListInput(closuresText);
+    const openings = parseDateListInput(openingsText);
+    const invalid = [...closures.invalid, ...openings.invalid];
+    const both = openings.dates.filter((date) => closures.dates.includes(date));
+    if (invalid.length > 0) {
+      setDateError(`日期格式不對，尚未儲存：${invalid.join('、')}（請寫成 2027-02-08）`);
+      return;
+    }
+    if (both.length > 0) {
+      setDateError(`同一天不能同時公休和開店，尚未儲存：${both.join('、')}`);
+      return;
+    }
+    setDateError('');
+    onSave({ ...f, special_closures: closures.dates, special_openings: openings.dates });
+  };
   return (
     <SectionCard
       icon={<Clock className="text-moon-accent" size={20} />}
@@ -477,6 +497,10 @@ function BusinessHoursSection({
       <Field label="特殊公休日" hint="以逗號分隔日期，例如：2026-06-01, 2026-06-15">
         <input className={inputCls} value={closuresText} onChange={(e) => setClosuresText(e.target.value)} />
       </Field>
+      <Field label="特別開店日" hint="原本公休但要開店的日期，只開放門市自取，例如：2027-02-08">
+        <input className={inputCls} value={openingsText} onChange={(e) => setOpeningsText(e.target.value)} />
+      </Field>
+      {dateError && <p role="alert" className="text-sm text-red-400">{dateError}</p>}
     </SectionCard>
   );
 }

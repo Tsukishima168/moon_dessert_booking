@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ensureAdmin } from '@/app/api/admin/_utils/ensureAdmin'
-import { findOrderById } from '@/src/repositories/order.repository'
+import { findAdminOrderById } from '@/src/repositories/order.repository'
 import {
   runOrderStatusSideEffects,
   type NotificationRetryTarget,
@@ -15,7 +15,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
-  if (!(await ensureAdmin())) {
+  if (!(await ensureAdmin(request))) {
     return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 })
   }
 
@@ -31,7 +31,7 @@ export async function POST(
       )
     }
 
-    const order = await findOrderById(orderId)
+    const order = await findAdminOrderById(orderId)
 
     if (!order) {
       return NextResponse.json({ success: false, message: '訂單不存在' }, { status: 404 })
@@ -39,6 +39,7 @@ export async function POST(
 
     const notificationResult = await runOrderStatusSideEffects({
       orderId: order.order_id,
+      checkoutSite: order.checkout_site,
       customerName: order.customer_name,
       phone: order.phone,
       email: order.email,

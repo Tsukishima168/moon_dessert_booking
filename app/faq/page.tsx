@@ -1,20 +1,21 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Eyebrow from '@/components/ui/Eyebrow';
 import SectionHeading from '@/components/ui/SectionHeading';
+import LinkifyText from '@/components/ui/LinkifyText';
 import { serializeJsonLd } from '@/lib/json-ld';
 
 export const metadata: Metadata = {
-  title: '常見問題｜月島甜點',
+  title: '常見問題',
   description:
     '月島甜點常見問題整理：Kiwimu MBTI 甜點是什麼、怎麼訂購、自取與宅配時段、運費與預訂天數、付款方式、保存與退換貨。',
   alternates: { canonical: '/faq' },
-  openGraph: {
-    title: '常見問題｜月島甜點 | MOON MOON 月島甜點',
+  ...shareMetadata({
+    title: '常見問題 | MOON MOON 月島甜點',
     description: '訂購、自取、宅配、付款、保存與退換貨的常見問題一次看。',
     url: 'https://shop.kiwimu.com/faq',
-    type: 'article',
-  },
+  }),
 };
 
 // FAQPage 結構化資料 — 從 app/about/page.tsx 移至此頁（避免重複），供 AI 搜尋引擎與 Google rich result 引用。
@@ -28,7 +29,7 @@ const faqSchema = {
       name: '月島甜點在哪裡？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '月島甜點位於台南市安南區本原街一段 97 巷，果菜市場周邊，提供本原街自取或宅配到府。',
+        text: '月島甜點位於台南市安南區本原街一段 97 巷 168 號，果菜市場周邊，可預訂本原街自取；宅配是否開放與可配送地點，請在訂購前確認。',
       },
     },
     {
@@ -52,7 +53,7 @@ const faqSchema = {
       name: '怎麼訂購月島甜點？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，依當季可預訂日期選擇本原街自取或宅配到府。',
+        text: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，選擇當時開放的日期與取貨方式；宅配地點請先透過 LINE 確認。',
       },
     },
     {
@@ -60,7 +61,7 @@ const faqSchema = {
       name: '自取地點與時間是？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '自取地點為台南市安南區本原街一段 97 巷（月島甜點店）。週一公休・營業時間 10:00–18:00；實際可選日期與時段以結帳頁當下顯示為準。',
+        text: '自取地點為台南市安南區本原街一段 97 巷 168 號（月島甜點店）。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。臨時異動請看月島 Instagram 公告（https://www.instagram.com/moon_moon_dessert/）；預訂取貨請從結帳頁開放的日期與時段選擇，並依訂單內容取貨。',
       },
     },
     {
@@ -68,7 +69,7 @@ const faqSchema = {
       name: '有哪些付款方式？',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '目前支援 LINE Bank 銀行轉帳，部分時期視後台開放狀態也提供 LINE Pay；實際可用方式以結帳頁當下顯示為準。',
+        text: '目前支援 LINE Bank 銀行轉帳，LINE Pay 是否可用請查看結帳頁；實際可用方式以結帳頁當下顯示為準。',
       },
     },
   ],
@@ -82,7 +83,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '月島甜點在哪裡？',
-        a: '月島甜點位於台南市安南區本原街一段 97 巷，果菜市場周邊，提供本原街自取或宅配到府。',
+        a: '月島甜點位於台南市安南區本原街一段 97 巷 168 號，果菜市場周邊，可預訂本原街自取；宅配是否開放與可配送地點，請在訂購前確認。',
       },
       {
         q: '什麼是 Kiwimu MBTI 甜點？',
@@ -94,7 +95,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
       },
       {
         q: '怎麼訂購月島甜點？',
-        a: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，依當季可預訂日期選擇本原街自取或宅配到府。',
+        a: '在 shop.kiwimu.com 選擇甜點與規格、加入購物車、前往結帳，選擇當時開放的日期與取貨方式；宅配地點請先透過 LINE 確認。',
       },
     ],
   },
@@ -103,15 +104,15 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '自取地點與時間是？',
-        a: '自取地點為台南市安南區本原街一段 97 巷（月島甜點店）。週一公休・營業時間 10:00–18:00；實際可選日期與時段以結帳頁當下顯示為準。',
+        a: '自取地點為台南市安南區本原街一段 97 巷 168 號（月島甜點店）。週一公休；週二至五 13:00–18:00；週六 11:00–19:00；週日 11:00–18:00。臨時異動請看月島 Instagram 公告（https://www.instagram.com/moon_moon_dessert/）；預訂取貨請從結帳頁開放的日期與時段選擇，並依訂單內容取貨。',
       },
       {
         q: '宅配範圍與運費怎麼算？',
-        a: '宅配週日、週一不配送。運費與免運門檻可由後台調整，請以結帳頁當下顯示為準。【待補：實際宅配涵蓋縣市/地區清單，目前後台可自由設定，未查得固定範圍】',
+        a: '宅配是否開放、運費與免運門檻請查看結帳頁。下單前請透過 LINE 提供收件縣市、區域及希望到貨日期，確認是否可以配送與相關費用。',
       },
       {
         q: '需要提前多久預訂？',
-        a: '系統預設至少需提前 3 個工作天預訂，實際天數依當時後台設定與品項狀況而定，請以結帳頁當下顯示為準。',
+        a: '請從結帳頁可選的日期安排預訂。不同品項所需準備時間可能不同，急件請先透過 LINE 確認能否安排。',
       },
     ],
   },
@@ -120,11 +121,11 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '甜點怎麼保存？可以放多久？',
-        a: '【待補：各品項實際冷藏／冷凍保存方式與期限，需 Penso 依配方提供】',
+        a: '保存方式、成分與過敏原，請私訊 LINE（https://lin.ee/MndRHE2）詢問，並提供品名；不同品項的保存溫度與期限不同，取貨時也會提供保存說明。',
       },
       {
         q: '可以客製化甜點嗎（插卡、蠟燭、寫字等）？',
-        a: '【待補：是否提供客製化服務與細項規則，需 Penso 確認】',
+        a: '請先透過 LINE 告訴我們需要的品項、日期與客製內容，確認是否可以安排及金額，再決定是否訂購。',
       },
       {
         q: '訂購後可以取消或退換嗎？',
@@ -137,11 +138,11 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '有哪些付款方式？',
-        a: '目前支援 LINE Bank 銀行轉帳，部分時期視後台開放狀態也提供 LINE Pay；實際可用方式與轉帳資訊以結帳頁當下顯示為準。',
+        a: '目前支援 LINE Bank 銀行轉帳，LINE Pay 是否可用請查看結帳頁；實際可用方式與轉帳資訊以結帳頁當下顯示為準。',
       },
       {
         q: '轉帳後要怎麼確認訂單？',
-        a: '完成轉帳後請在 LINE 回傳帳號後五碼供我們核對；訂單確認信也會寄送至您填寫的 Email。',
+        a: '完成轉帳後請在 LINE 回傳帳號後五碼供我們核對；訂單通知會使用您填寫的 Email；未收到通知時，也可透過 LINE 提供訂單編號確認。',
       },
     ],
   },
@@ -161,7 +162,7 @@ export default function FaqPage() {
           <div className="flex justify-center mb-6">
             <Eyebrow bordered>FAQ · 常見問題</Eyebrow>
           </div>
-          <h1 className="brand-display text-2xl sm:text-3xl lg:text-4xl mb-6 leading-snug">
+          <h1 className="brand-display text-2xl sm:text-3xl lg:text-4xl mb-6 leading-snug sm:leading-9 lg:leading-10">
             訂購前想先確認的事，
             <br className="hidden sm:block" />
             我們整理在這裡。
@@ -188,7 +189,7 @@ export default function FaqPage() {
                   <h3 className="brand-body text-sm sm:text-base text-moon-text mb-2">
                     {item.q}
                   </h3>
-                  <p className="brand-body text-xs sm:text-sm text-moon-muted/90">{item.a}</p>
+                  <p className="brand-body text-xs sm:text-sm text-moon-muted/90"><LinkifyText text={item.a} /></p>
                 </div>
               ))}
             </div>
@@ -202,7 +203,7 @@ export default function FaqPage() {
           </p>
           <Link
             href="/"
-            className="inline-block bg-moon-accent text-moon-black px-8 py-4 text-xs sm:text-sm tracking-[0.3em] hover:bg-moon-text transition-colors"
+            className="inline-block shop-cta px-8 py-4 text-xs sm:text-sm tracking-[0.3em] transition-colors"
           >
             直接預訂本季甜點
           </Link>

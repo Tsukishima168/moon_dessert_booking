@@ -40,7 +40,7 @@ trap cleanup EXIT
 PSQL=("$PG_BIN/psql" "$DB_URL" -X -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f "$ROOT_DIR/supabase/tests/economy-v2/000_bootstrap_live_contract.sql" >/dev/null
 
-for migration in "$ROOT_DIR"/supabase/migrations/2026071500000*.sql; do
+for migration in "$ROOT_DIR"/supabase/economy-v2/2026071500000*.sql; do
   echo "Applying $(basename "$migration")"
   "${PSQL[@]}" -f "$migration" >/dev/null
 done

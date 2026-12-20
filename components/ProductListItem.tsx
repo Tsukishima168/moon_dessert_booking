@@ -7,22 +7,27 @@ import { Plus, Minus, ChevronDown, ChevronUp } from 'lucide-react';
 import type { MenuItemWithVariants } from '@/lib/supabase';
 import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
-import { getDeliveryTypeLabel } from '@/lib/delivery-type';
+import { getOrderableVariants, isStoreOnlyCategory } from '@/lib/orderable';
+import { getDeliveryTypeLabel, isPickupOnlyItem } from '@/lib/delivery-type';
 
 interface ProductListItemProps {
   item: MenuItemWithVariants;
   displayOnly?: boolean; // 只展示，不開放預訂（例如飲料）
+  deliveryAvailable?: boolean; // 宅配總開關（/api/settings）；false 時不顯示「可宅配」，預設 true＝維持原行為
 }
 
-export default function ProductListItem({ item, displayOnly = false }: ProductListItemProps) {
+export default function ProductListItem({ item, displayOnly = false, deliveryAvailable = true }: ProductListItemProps) {
   const addItem = useCartStore((state) => state.addItem);
   const openCart = useCartStore((state) => state.openCart);
-  const [selectedVariant, setSelectedVariant] = useState(item.variants[0]);
+  // 只有價格 > 0 的規格可以線上訂購；0 元規格是門市限定。
+  const variants = getOrderableVariants(item.variants);
+  const [selectedVariant, setSelectedVariant] = useState(variants[0]);
   const [quantity, setQuantity] = useState(1);
   const [isExpanded, setIsExpanded] = useState(false);
   const [added, setAdded] = useState(false);
 
   const handleAddToCart = () => {
+    if (!selectedVariant || !item.is_available || isDisplayOnly) return;
     for (let i = 0; i < quantity; i++) {
       addItem({
         id: `${item.id}-${selectedVariant.id}`,
@@ -54,52 +59,56 @@ export default function ProductListItem({ item, displayOnly = false }: ProductLi
   };
 
   // 配送標示（P2-lite）
-  const deliveryLabel = getDeliveryTypeLabel(item.delivery_type);
-  const isPickupOnly = item.delivery_type === 'pickup_only';
+  const deliveryLabel = getDeliveryTypeLabel(item.delivery_type, item.category, deliveryAvailable);
+  const isPickupOnly = isPickupOnlyItem(item.delivery_type, item.category);
   const productHref = `/product/${item.slug || item.id}`;
 
   // 是否為純展示（例如飲料）
   const isDisplayOnly =
     displayOnly ||
+    isStoreOnlyCategory(item.category) ||
     (!item.is_available && item.variants.length === 0 && /drink/i.test(item.category || ''));
 
   // 商品真正售完的判斷：只看 is_available === false
-  if (item.is_available === false && !isDisplayOnly) {
+  if ((!item.is_available || variants.length === 0) && !isDisplayOnly) {
     return (
       <div className="border-b border-moon-border/30 py-3 px-4 opacity-50">
         <div className="flex items-center justify-between">
           <div className="flex-1">
-            <h3 className="text-sm text-moon-muted line-through">{item.name}</h3>
+            <h3 className="text-sm text-moon-muted">{item.name}</h3>
           </div>
-          <span className="text-xs text-moon-muted tracking-wider">已售完</span>
+          <span className="text-xs text-moon-muted tracking-wider">{item.is_available ? (item.variants.length > 0 ? '門市限定' : '暫不開放預訂') : '已售完'}</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="border-b border-moon-border/30">
+    <div className="shop-mobile-product border-b border-moon-border/30">
       {/* 收合狀態 - 純文字列表 */}
       <button
         onClick={() => setIsExpanded(!isExpanded)}
+        aria-expanded={isExpanded}
         className="w-full py-3 px-4 hover:bg-moon-gray/30 transition-colors text-left"
       >
         <div className="flex items-center justify-between gap-4">
+          <div className="shop-mobile-thumb">{item.image_url?.trim() ? <Image src={item.image_url} alt="" fill sizes="80px" className="object-cover" /> : <span aria-hidden="true">—</span>}</div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-sm sm:text-base text-moon-accent font-light tracking-wide line-clamp-2 leading-snug">
+            <h3 className="text-sm sm:text-base text-moon-accent font-light tracking-wide line-clamp-2 leading-snug sm:leading-6">
               {item.name}
             </h3>
-            <p className="text-xs sm:text-sm text-moon-muted mt-1 line-clamp-2">
-              {item.description && item.description.trim() !== ''
-                ? item.description
-                : '甜點說明準備中'}
-            </p>
+            {item.description?.trim() && (
+              <p className="text-xs sm:text-sm text-moon-muted mt-1 line-clamp-2">
+                {item.description}
+              </p>
+            )}
+            <p className="shop-mobile-price">{isDisplayOnly ? (variants.length > 0 ? `NT$ ${Math.min(...variants.map(v => v.price)).toLocaleString('zh-TW')}・門市供應` : '門市供應') : <>NT$ {variants.length > 0 ? Math.min(...variants.map(v => v.price)).toLocaleString('zh-TW') : item.price.toLocaleString('zh-TW')}{variants.length > 1 ? ' 起' : ''}</>}</p>
           </div>
 
           <div className="flex items-center gap-2">
             {deliveryLabel && (
               <span
-                className={`text-[9px] tracking-widest px-1.5 py-0.5 border hidden sm:inline ${isPickupOnly
+                className={`text-xs tracking-widest px-1.5 py-0.5 border ${isPickupOnly
                     ? 'border-moon-gold text-moon-gold'
                     : 'border-moon-border/60 text-moon-muted'
                   }`}
@@ -146,7 +155,7 @@ export default function ProductListItem({ item, displayOnly = false }: ProductLi
 
           {/* 商品描述 */}
           {item.description && (
-            <p className="text-xs sm:text-sm text-moon-muted leading-relaxed mb-2 sm:mb-3">
+            <p className="text-xs sm:text-sm text-moon-muted leading-relaxed sm:leading-5 mb-2 sm:mb-3">
               {item.description}
             </p>
           )}
@@ -154,28 +163,29 @@ export default function ProductListItem({ item, displayOnly = false }: ProductLi
           {/* 查看詳情 — 導向獨立商品頁 */}
           <Link
             href={productHref}
-            className="text-[11px] text-moon-muted/70 hover:text-moon-accent tracking-wider mb-3 inline-block transition-colors"
+            className="text-xs text-moon-muted/70 hover:text-moon-accent tracking-wider mb-3 inline-block transition-colors"
           >
             查看詳情 →
           </Link>
 
           {/* 僅門市供應提示（例如飲料） */}
           {isDisplayOnly && (
-            <p className="text-[11px] sm:text-xs text-moon-muted/80 italic mb-4">
+            <p className="text-xs text-moon-muted/80 italic mb-4">
               此品項目前僅於月島甜點店內提供，暫不開放線上預訂。
             </p>
           )}
 
           {/* 規格選擇（僅可預訂的商品才顯示） */}
-          {!isDisplayOnly && item.variants.length > 1 && (
+          {!isDisplayOnly && variants.length > 1 && (
             <div className="mb-4">
               <label className="text-xs text-moon-muted tracking-wider mb-2 block">
                 選擇規格
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
-                {item.variants.map((variant) => (
+                {variants.map((variant) => (
                   <button
                     key={variant.id}
+                    aria-pressed={selectedVariant?.id === variant.id}
                     onClick={() => setSelectedVariant(variant)}
                     className={`
                       w-full sm:flex-1 py-2 px-2 sm:px-3 text-xs tracking-wider border transition-all
@@ -199,15 +209,17 @@ export default function ProductListItem({ item, displayOnly = false }: ProductLi
               {/* 數量選擇 */}
               <div className="flex items-center border border-moon-border">
                 <button
+                  aria-label={`減少 ${item.name} 數量`}
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="p-3 hover:bg-moon-border transition-colors"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center p-3 hover:bg-moon-border transition-colors"
                 >
                   <Minus size={14} className="text-moon-text" />
                 </button>
                 <span className="px-4 text-sm text-moon-text flex-1 text-center">{quantity}</span>
                 <button
+                  aria-label={`增加 ${item.name} 數量`}
                   onClick={() => setQuantity(quantity + 1)}
-                  className="p-3 hover:bg-moon-border transition-colors"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center p-3 hover:bg-moon-border transition-colors"
                 >
                   <Plus size={14} className="text-moon-text" />
                 </button>
@@ -219,7 +231,7 @@ export default function ProductListItem({ item, displayOnly = false }: ProductLi
                 disabled={added}
                 className={`w-full sm:flex-1 py-3 text-xs sm:text-sm tracking-widest transition-colors ${added
                   ? 'bg-green-500/20 text-green-400 border border-green-500/40 animate-added-pop'
-                  : 'bg-moon-accent text-moon-black hover:bg-moon-text'
+                  : 'shop-cta'
                   }`}
               >
                 {added ? '✓ 已加入購物車' : `加入購物車 $${selectedVariant?.price ? selectedVariant.price * quantity : ''}`}

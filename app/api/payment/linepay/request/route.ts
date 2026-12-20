@@ -15,15 +15,23 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase-server';
+import { isSameOriginMutation } from '@/src/lib/request-origin';
+import { orderPaymentCookieName, verifyOrderPaymentToken } from '@/src/lib/order-payment-token';
 import { getLinePayClient, type LinePayRequestBody } from '@/lib/linepay';
 import { createAdminClient } from '@/lib/supabase-admin';
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope';
 import { getPublicSiteUrl } from '@/src/lib/site-url';
+import { buildOrderSuccessPath } from '@/src/lib/order-success-token';
 import { ensureAdmin } from '@/app/api/admin/_utils/ensureAdmin';
 import {
   canUseLinePay,
   getPaymentSettings,
 } from '@/src/services/settings.service';
+
+// 與 kiwimu.com（MBTI）共用同一個 LINE Pay 商店，靠分店名稱在商家後台分辨來源
+const LINE_PAY_BRANCH_NAME = '月島甜點 Shop';
+const LINE_PAY_BRANCH_ID = 'shop';
 
 interface RequestItem {
   name: string;
@@ -49,9 +57,12 @@ function isValidRequestItem(item: unknown): item is RequestItem {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginMutation(request)) {
+    return NextResponse.json({ success: false, message: '請從本站重新操作。' }, { status: 403 });
+  }
   if (!process.env.LINEPAY_CHANNEL_ID || !process.env.LINEPAY_CHANNEL_SECRET) {
     return NextResponse.json(
-      { success: false, message: '線上付款功能即將開放，目前請使用銀行轉帳付款' },
+      { success: false, message: '目前未開放線上 LINE Pay，請使用結帳頁提供的銀行轉帳付款。' },
       { status: 503 }
     );
   }
@@ -59,12 +70,12 @@ export async function POST(request: NextRequest) {
   try {
     const [paymentSettings, isAdmin] = await Promise.all([
       getPaymentSettings(),
-      ensureAdmin(),
+      ensureAdmin(request),
     ]);
 
     if (!canUseLinePay(paymentSettings, isAdmin)) {
       return NextResponse.json(
-        { success: false, message: 'LINE Pay 尚未公開，目前請使用銀行轉帳付款' },
+        { success: false, message: '目前未開放線上 LINE Pay，請使用結帳頁提供的銀行轉帳付款。' },
         { status: 403 }
       );
     }
@@ -75,7 +86,7 @@ export async function POST(request: NextRequest) {
       amount?: number;
     };
 
-    if (!orderId) {
+    if (typeof orderId !== 'string' || !/^ORD[A-Za-z0-9-]{1,64}$/.test(orderId)) {
       return NextResponse.json(
         { success: false, message: '缺少必要欄位：orderId' },
         { status: 400 }
@@ -93,7 +104,7 @@ export async function POST(request: NextRequest) {
     const supabase = createAdminClient();
     const { data: order, error: orderErr } = await supabase
       .from('orders')
-      .select('id, order_id, final_price, total_price, payment_method, status, items, linepay_transaction_id')
+      .select('id, order_id, user_id, final_price, total_price, payment_method, status, items, linepay_transaction_id')
       .eq('order_id', orderId)
       .eq('checkout_site', SHOP_CHECKOUT_SITE)
       .single();
@@ -105,11 +116,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const guestAuthorized = verifyOrderPaymentToken(orderId, request.cookies.get(orderPaymentCookieName(orderId))?.value);
+    let ownerAuthorized = false;
+    if (!guestAuthorized && order.user_id) {
+      const auth = await createClient();
+      const { data: { user }, error } = await auth.auth.getUser();
+      ownerAuthorized = !error && !!user && user.id === order.user_id;
+    }
+    if (!guestAuthorized && !ownerAuthorized) {
+      return NextResponse.json({ success: false, message: '請從原下單瀏覽器或訂單所屬會員帳號開啟；若連結已過期，請聯繫我們確認。' }, { status: 403 });
+    }
+
     if (['paid', 'ready', 'completed'].includes(order.status)) {
+      // 附上簽章過的 /order/success 導頁路徑，讓前端 409 分支不必自己組出
+      // 無 token 的 orderId 連結（那會在成功頁被 fail-closed 擋下）。
       return NextResponse.json(
-        { success: false, message: '此訂單已付款，無法重複發起 LINE Pay' },
+        {
+          success: false,
+          message: '此訂單已付款，無法重複發起 LINE Pay',
+          orderSuccessUrl: buildOrderSuccessPath(order.order_id),
+        },
         { status: 409 }
       );
+    }
+
+    if (order.status !== 'pending') {
+      return NextResponse.json({ success: false, message: '此訂單目前無法付款，請聯繫我們確認狀態。' }, { status: 422 });
     }
 
     const expectedAmount = Math.round(
@@ -169,6 +201,7 @@ export async function POST(request: NextRequest) {
       options: {
         payment: { capture: true },
         display: { locale: 'zh_TW' },
+        extra: { branchName: LINE_PAY_BRANCH_NAME, branchId: LINE_PAY_BRANCH_ID },
       },
     };
 
@@ -178,7 +211,7 @@ export async function POST(request: NextRequest) {
     if (result.returnCode !== '0000' || !result.info) {
       console.error('[LINE Pay] 發起付款失敗:', result);
       return NextResponse.json(
-        { success: false, message: `LINE Pay 錯誤：${result.returnMessage}` },
+        { success: false, message: '目前無法連接 LINE Pay，請先確認原訂單及付款狀態，再重試或聯繫我們。' },
         { status: 502 }
       );
     }
@@ -189,6 +222,7 @@ export async function POST(request: NextRequest) {
       .update({
         payment_method: 'line_pay',
         linepay_transaction_id: result.info.transactionId,
+        updated_at: new Date().toISOString(),
       })
       .eq('order_id', orderId)
       .eq('checkout_site', SHOP_CHECKOUT_SITE)
@@ -211,7 +245,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('[LINE Pay] request error:', error);
-    const message = error instanceof Error ? error.message : 'LINE Pay 連線失敗';
+    const message = '目前無法連接 LINE Pay，請先確認原訂單及付款狀態，再重試或聯繫我們。';
     return NextResponse.json({ success: false, message }, { status: 500 });
   }
 }

@@ -1,3 +1,5 @@
+> 2026-12-20：候選 SQL 存放在 supabase/economy-v2，僅供獨立測試。正式版沿用 profiles.points。切換前須先核對既有寫入權限、餘額及下列觀察指標。
+
 # Kiwimu Economy v2 Foundation
 
 ## Current status

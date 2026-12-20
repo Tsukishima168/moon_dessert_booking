@@ -3,55 +3,45 @@ import { getMenuItems } from '@/lib/supabase';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const baseUrl = 'https://shop.kiwimu.com';
-    const coreLastModified = new Date('2026-05-06');
-    const contentLastModified = new Date('2026-07-10');
-
+    // 部署時間無法代表每個商品或說明頁的實際修改時間，暫不提供 lastmod。
     const staticEntries: MetadataRoute.Sitemap = [
         {
             url: baseUrl,
-            lastModified: coreLastModified,
             changeFrequency: 'weekly' as const,
             priority: 1.0,
         },
         {
             url: `${baseUrl}/about`,
-            lastModified: coreLastModified,
             changeFrequency: 'monthly' as const,
             priority: 0.8,
         },
         {
             url: `${baseUrl}/faq`,
-            lastModified: contentLastModified,
             changeFrequency: 'monthly' as const,
             priority: 0.7,
         },
         {
             url: `${baseUrl}/shipping`,
-            lastModified: contentLastModified,
             changeFrequency: 'monthly' as const,
             priority: 0.7,
         },
         {
             url: `${baseUrl}/refund`,
-            lastModified: contentLastModified,
             changeFrequency: 'monthly' as const,
             priority: 0.6,
         },
         {
             url: `${baseUrl}/location`,
-            lastModified: contentLastModified,
             changeFrequency: 'monthly' as const,
             priority: 0.7,
         },
         {
             url: `${baseUrl}/terms`,
-            lastModified: contentLastModified,
             changeFrequency: 'yearly' as const,
             priority: 0.3,
         },
         {
             url: `${baseUrl}/privacy`,
-            lastModified: contentLastModified,
             changeFrequency: 'yearly' as const,
             priority: 0.3,
         },
@@ -66,7 +56,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             .filter((item) => item.is_available && item.variants.length > 0)
             .map((item) => ({
                 url: `${baseUrl}/product/${item.slug || item.id}`,
-                lastModified: contentLastModified,
                 changeFrequency: 'weekly' as const,
                 priority: 0.6,
             }));

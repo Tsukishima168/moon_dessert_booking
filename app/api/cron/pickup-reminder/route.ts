@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase-admin';
-import { sendPickupReminderEmail, sendPickupReminderLineNotify } from '@/lib/notifications';
-import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope';
+import { isOrderMailbox, sendPickupReminderEmail, sendPickupReminderDiscord } from '@/lib/notifications';
+import { fetchBusinessSettings } from '@/src/repositories/settings.repository';
+import { getNotificationSettings } from '@/src/services/settings.service';
+import { deliverReminder } from '@/src/services/pickup-reminder.service';
+import { ADMIN_ORDER_SITES } from '@/src/lib/order-scope';
 
 // Vercel Cron 配置
 export const runtime = 'nodejs';
@@ -10,16 +13,8 @@ export const maxDuration = 60;
 
 // 取得明天的日期（台灣時區）
 function getTomorrowDate(): string {
-    const now = new Date();
-    // 轉換為台灣時區
-    const taiwanTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
-    taiwanTime.setDate(taiwanTime.getDate() + 1);
-
-    const year = taiwanTime.getFullYear();
-    const month = String(taiwanTime.getMonth() + 1).padStart(2, '0');
-    const day = String(taiwanTime.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
+    // 台灣固定 UTC+8，不經過主機的當地時區或夏令時間。
+    return new Date(Date.now() + 32 * 3600000).toISOString().slice(0, 10);
 }
 
 // GET: 執行取貨提醒
@@ -54,15 +49,15 @@ export async function GET(request: Request) {
         // pickup_time 欄位可能是 "2026-01-29" 或 "2026-01-29 14:00" 格式
         const { data: orders, error } = await adminClient
             .from('orders')
-            .select('*')
-            .eq('checkout_site', SHOP_CHECKOUT_SITE)
+            .select('checkout_site,order_id,status,customer_name,phone,email,pickup_time,items,delivery_method')
+            .in('checkout_site', ADMIN_ORDER_SITES)
             .like('pickup_time', `${tomorrowDate}%`)
-            .in('status', ['pending', 'confirmed', 'paid', 'preparing']);
+            .in('status', ['pending', 'confirmed', 'paid', 'preparing', 'ready']);
 
         if (error) {
             console.error('查詢訂單錯誤:', error);
             return NextResponse.json(
-                { success: false, message: '查詢訂單失敗', error: error.message },
+                { success: false, message: '查詢訂單失敗' },
                 { status: 500 }
             );
         }
@@ -79,67 +74,59 @@ export async function GET(request: Request) {
 
         console.log(`找到 ${orders.length} 筆明天取貨的訂單`);
 
-        // 發送提醒
+        // 設定查詢失敗時停止，避免在未確認開關的情況下使用預設值發送。
+        const { pickup_reminder: enabled } = await getNotificationSettings(await fetchBusinessSettings());
         const results = {
-            total: orders.length,
-            emailSent: 0,
-            lineSent: 0,
-            errors: [] as string[],
+            total: orders.length, emailSent: 0, emailSkipped: 0, emailFailed: 0,
+            discordSent: 0, discordSkipped: 0, discordFailed: 0, pending: 0,
         };
 
+        // 顧客信與店務通知分開處理，任一渠道失敗仍繼續另一個。
         for (const order of orders) {
-            try {
-                // 發送 Email 提醒
-                if (order.email) {
-                    const emailSent = await sendPickupReminderEmail({
-                        to: order.email,
-                        customerName: order.customer_name,
-                        orderId: order.order_id,
-                        items: order.items || [],
-                        totalPrice: order.final_price || order.total_price,
-                        pickupTime: order.pickup_time,
-                        deliveryMethod: order.delivery_method || 'pickup',
-                        deliveryAddress: order.delivery_address,
-                    });
-
-                    if (emailSent) {
-                        results.emailSent++;
-                    }
-                }
-
-                // 發送 LINE Notify 給店家（提醒店家準備）
-                const lineSent = await sendPickupReminderLineNotify({
-                    orderId: order.order_id,
+            const to = typeof order.email === 'string' ? order.email.trim() : '';
+            const common = {
+                checkoutSite: order.checkout_site,
+                orderId: order.order_id,
+                pickupTime: order.pickup_time,
+            };
+            if (!enabled.email || order.delivery_method !== 'pickup' ||
+                !isOrderMailbox(to)) {
+                results.emailSkipped++;
+            } else {
+                const sent = await deliverReminder(adminClient, order, tomorrowDate, 'email',
+                    () => sendPickupReminderEmail({ ...common, to })).catch(() => 'failed');
+                if (sent === 'skipped') results.emailSkipped++;
+                else if (sent === 'pending') results.pending++;
+                else if (sent === 'sent') results.emailSent++;
+                else results.emailFailed++;
+            }
+            if (!enabled.discord) {
+                results.discordSkipped++;
+            } else {
+                const sent = await deliverReminder(adminClient, order, tomorrowDate, 'discord', () => sendPickupReminderDiscord({
+                    ...common,
                     customerName: order.customer_name,
                     phone: order.phone,
-                    pickupTime: order.pickup_time,
-                    items: order.items || [],
-                    deliveryMethod: order.delivery_method || 'pickup',
-                });
-
-                if (lineSent) {
-                    results.lineSent++;
-                }
-            } catch (err) {
-                const errorMsg = `訂單 ${order.order_id} 發送失敗: ${err}`;
-                console.error(errorMsg);
-                results.errors.push(errorMsg);
+                    items: Array.isArray(order.items) ? order.items : [],
+                    deliveryMethod: order.delivery_method,
+                })).catch(() => 'failed');
+                if (sent === 'skipped') results.discordSkipped++;
+                else if (sent === 'pending') results.pending++;
+                else if (sent === 'sent') results.discordSent++;
+                else results.discordFailed++;
             }
         }
 
-        console.log('取貨提醒完成:', results);
-
+        const success = results.emailFailed + results.discordFailed + results.pending === 0;
+        if (!success) console.error('取貨提醒有失敗或待確認的通知', results);
         return NextResponse.json({
-            success: true,
-            message: '取貨提醒發送完成',
+            success,
+            message: success ? '取貨提醒處理完成' : '部分通知發送失敗',
             date: tomorrowDate,
             results,
-        });
-    } catch (error) {
-        console.error('Cron 執行錯誤:', error);
-        return NextResponse.json(
-            { success: false, message: '執行失敗', error: String(error) },
-            { status: 500 }
-        );
+        }, { status: success ? 200 : 503 });
+    } catch {
+        console.error('取貨提醒執行失敗');
+        return NextResponse.json({ success: false, message: '執行失敗' }, { status: 500 });
     }
 }

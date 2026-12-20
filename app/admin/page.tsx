@@ -7,6 +7,7 @@ import {
     Tag, Settings, ChevronDown, ChevronUp, ArrowUpDown
 } from 'lucide-react';
 import Image from 'next/image';
+import { pickupTimeLabel } from '@/src/lib/order-scope';
 import { DragDropContext, Draggable, Droppable, DropResult } from '@hello-pangea/dnd';
 
 // 訂單狀態配置（包含 cancelled 用於篩選顯示）
@@ -34,6 +35,8 @@ interface OrderItem {
 interface Order {
     id: string;
     order_id: string;
+    updated_at: string | null;
+    checkout_site: 'map' | 'shop';
     customer_name: string;
     phone: string;
     email?: string;
@@ -70,7 +73,7 @@ interface DiscordStatus {
 function getPickupUrgency(pickupTime: string): 'urgent' | 'today' | 'normal' {
     try {
         const now = new Date();
-        const todayStr = now.toISOString().split('T')[0];
+        const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(now);
         // pickup_time 格式通常是 "2025-03-07 14:00" 或 "2025-03-07 下午2:00"
         if (!pickupTime.startsWith(todayStr)) return 'normal';
         const hourMatch = pickupTime.match(/(\d{1,2}):(\d{2})/);
@@ -124,18 +127,19 @@ export default function AdminPage() {
                 const orderList: Order[] = result.data || [];
                 setOrders(orderList);
 
-                const today = new Date().toISOString().split('T')[0];
+                const taipei = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' });
+                const today = taipei.format(new Date());
                 const todayOrders = orderList.filter(o =>
-                    o.created_at.startsWith(today) && ['paid', 'ready', 'completed'].includes(o.status)
+                    taipei.format(new Date(o.created_at)) === today && ['paid', 'ready', 'completed'].includes(o.status)
                 );
 
                 setStats({
                     totalOrders: orderList.length,
                     totalRevenue: orderList
                         .filter(o => ['paid', 'ready', 'completed'].includes(o.status))
-                        .reduce((sum, o) => sum + (o.final_price || o.total_price || 0), 0),
+                        .reduce((sum, o) => sum + (o.final_price ?? o.total_price ?? 0), 0),
                     todayOrders: todayOrders.length,
-                    todayRevenue: todayOrders.reduce((sum, o) => sum + (o.final_price || o.total_price || 0), 0),
+                    todayRevenue: todayOrders.reduce((sum, o) => sum + (o.final_price ?? o.total_price ?? 0), 0),
                     pendingCount: orderList.filter(o => o.status === 'pending' || o.status === 'paid').length,
                     readyCount: orderList.filter(o => o.status === 'ready').length,
                 });
@@ -170,14 +174,17 @@ export default function AdminPage() {
             const response = await fetch(`/api/admin/orders/${orderId}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ status: newStatus }),
+                body: JSON.stringify({ status: newStatus, expected_updated_at: orders.find(o => o.order_id === orderId)?.updated_at ?? null }),
             });
             const result = await response.json();
             if (result.success) {
-                setOrders(prev => prev.map(o => o.order_id === orderId ? { ...o, status: newStatus } : o));
+                await loadOrders();
+            } else {
+                window.alert(result.message || '訂單更新失敗');
+                if (response.status === 409) await loadOrders();
             }
         } catch (error) {
-            console.error('更新狀態錯誤:', error);
+            window.alert('無法確認更新結果，請重新整理後核對訂單。');
         } finally {
             setUpdating(null);
             setCancellingOrder(null);
@@ -245,7 +252,7 @@ export default function AdminPage() {
         const statusConfig = ORDER_STATUS[order.status as OrderStatus] ?? ORDER_STATUS.pending;
         const StatusIcon = statusConfig.icon;
         const nextStatus = getNextStatus(order.status);
-        const urgency = getPickupUrgency(order.pickup_time);
+        const urgency = getPickupUrgency(pickupTimeLabel(order.checkout_site, order.pickup_time));
         const isExpanded = expandedOrders.has(order.order_id);
         const isCancelling = cancellingOrder === order.order_id;
         const isUpdating = updating === order.order_id;
@@ -271,7 +278,7 @@ export default function AdminPage() {
                         >
                             {/* 頂列：訂單 ID + 狀態 + 宅配標籤 */}
                             <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-mono text-moon-accent text-[11px]">{order.order_id}</span>
+                                <span className="font-mono text-moon-accent text-[11px]">{order.checkout_site === 'map' ? '地圖' : '商城'} · {order.order_id}</span>
                                 <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] ${statusConfig.bg} ${statusConfig.color}`}>
                                     <StatusIcon size={9} />
                                     {statusConfig.label}
@@ -296,10 +303,18 @@ export default function AdminPage() {
                             <div className="space-y-0.5">
                                 <p className={`text-[11px] ${pickupColor}`}>
                                     {urgency === 'urgent' && '⚠ '}
-                                    {order.delivery_method === 'delivery' ? '出貨' : '取貨'}：{order.pickup_time}
+                                    {order.delivery_method === 'delivery' ? '到貨' : '取貨'}：{pickupTimeLabel(order.checkout_site, order.pickup_time)}
                                 </p>
                                 <p className="text-[10px] text-moon-muted/60">下單：{formatCreatedAt(order.created_at)}</p>
                             </div>
+
+                            {/* 出貨地址與客人備註：不用展開就看得到 */}
+                            {order.delivery_method === 'delivery' && (
+                                <p className="text-[11px] text-moon-text break-words">📍 {order.delivery_address || '未填地址'}</p>
+                            )}
+                            {order.delivery_notes?.trim() && (
+                                <p className={`text-[11px] text-moon-text whitespace-pre-wrap break-words ${isExpanded ? '' : 'line-clamp-2'}`}>📝 {order.delivery_notes}</p>
+                            )}
 
                             {/* 品項列表（最多 3 筆） */}
                             <div className="space-y-1 border-t border-moon-border/50 pt-2">
@@ -323,12 +338,6 @@ export default function AdminPage() {
                         {isExpanded && (
                             <div className="px-3 pb-3 border-t border-moon-border/50 pt-2 space-y-1.5 bg-moon-dark/40">
                                 {order.email && <p className="text-[11px] text-moon-muted">📧 {order.email}</p>}
-                                {order.delivery_address && (
-                                    <p className="text-[11px] text-moon-muted">📍 {order.delivery_address}</p>
-                                )}
-                                {order.delivery_notes && (
-                                    <p className="text-[11px] text-moon-muted">📝 {order.delivery_notes}</p>
-                                )}
                                 {/* 金額明細 */}
                                 <div className="border-t border-moon-border/30 pt-1.5 space-y-0.5">
                                     {order.promo_code && (
@@ -499,9 +508,9 @@ export default function AdminPage() {
                             <div className="border border-moon-border bg-moon-dark/70 p-6 hover:border-blue-400/50 transition-colors">
                                 <div className="flex items-start justify-between">
                                     <div>
-                                        <p className="text-moon-muted text-sm mb-1">總訂單數</p>
+                                        <p className="text-moon-muted text-sm mb-1">清單訂單數</p>
                                         <p className="text-3xl font-light text-blue-400">{stats?.totalOrders || 0}</p>
-                                        <p className="text-xs text-moon-muted mt-2">歷史統計</p>
+                                        <p className="text-xs text-moon-muted mt-2">地圖與商城，篩選後最近 200 筆</p>
                                     </div>
                                     <Eye className="text-blue-400/30" size={32} />
                                 </div>
@@ -509,7 +518,7 @@ export default function AdminPage() {
                             <div className="border border-moon-border bg-moon-dark/70 p-6 hover:border-green-400/50 transition-colors md:col-span-2 lg:col-span-1">
                                 <div className="flex items-start justify-between">
                                     <div>
-                                        <p className="text-moon-muted text-sm mb-1">總營收（已付款起）</p>
+                                        <p className="text-moon-muted text-sm mb-1">清單金額（已付款起）</p>
                                         <p className="text-3xl font-light text-green-400">${(stats?.totalRevenue || 0).toLocaleString()}</p>
                                         <p className="text-xs text-moon-muted mt-2">排除待付款訂單</p>
                                     </div>
@@ -603,9 +612,9 @@ export default function AdminPage() {
                                 ) : grouped.cancelled.map(order => (
                                     <div key={order.order_id} className="border border-red-500/20 bg-moon-dark/40 p-4 flex items-center justify-between text-xs">
                                         <div className="space-y-0.5">
-                                            <span className="font-mono text-moon-muted text-[11px]">{order.order_id}</span>
+                                            <span className="font-mono text-moon-muted text-[11px]">{order.checkout_site === 'map' ? '地圖' : '商城'} · {order.order_id}</span>
                                             <p className="text-white">{order.customer_name} · {order.phone}</p>
-                                            <p className="text-moon-muted">取貨：{order.pickup_time} · 下單：{formatCreatedAt(order.created_at)}</p>
+                                            <p className="text-moon-muted">{order.delivery_method === 'delivery' ? '到貨' : '取貨'}：{pickupTimeLabel(order.checkout_site, order.pickup_time)} · 下單：{formatCreatedAt(order.created_at)}</p>
                                         </div>
                                         <span className="text-moon-muted">${order.final_price || order.total_price}</span>
                                     </div>
@@ -626,7 +635,7 @@ export default function AdminPage() {
                                                     <div
                                                         ref={provided.innerRef}
                                                         {...provided.droppableProps}
-                                                        className={`w-64 flex-shrink-0 border border-moon-border bg-moon-dark/70 p-3 transition-colors ${snapshot.isDraggingOver ? 'border-moon-accent/60 bg-moon-dark' : ''}`}
+                                                        className={`w-64 shrink-0 border border-moon-border bg-moon-dark/70 p-3 transition-colors ${snapshot.isDraggingOver ? 'border-moon-accent/60 bg-moon-dark' : ''}`}
                                                     >
                                                         <div className="flex items-center justify-between mb-3">
                                                             <span className={`text-xs tracking-wide font-medium ${ORDER_STATUS[col.key].color}`}>

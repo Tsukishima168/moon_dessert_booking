@@ -1,15 +1,16 @@
 import { randomUUID } from 'crypto';
 import { createHash, timingSafeEqual } from 'crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { isSameOriginMutation } from '@/src/lib/request-origin';
 import { createAdminClient } from '@/lib/supabase-admin';
 import {
     clearAuthFailures,
     getClientIdentity,
-    getLockStatus,
-    registerAuthFailure,
+    reportFailure,
+    reserveAttempt,
 } from '@/app/api/admin/_utils/adminAuthLimiter';
-
-const SESSION_MAX_AGE_S = 60 * 60 * 24 * 7; // 7 天
+import { getAdminIdentity } from '@/app/api/admin/_utils/adminIdentity';
+import { hashSessionToken, SESSION_MAX_AGE_S } from '@/app/api/admin/_utils/adminSession';
 
 function secureCompare(input: string, expected: string): boolean {
     const inputHash = createHash('sha256').update(input).digest();
@@ -17,29 +18,10 @@ function secureCompare(input: string, expected: string): boolean {
     return timingSafeEqual(inputHash, expectedHash);
 }
 
-function hashSessionToken(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
-}
-
 // POST /api/admin/auth - 驗證後台密碼
 export async function POST(request: NextRequest) {
+    if (!isSameOriginMutation(request)) return NextResponse.json({ success: false }, { status: 403 });
     try {
-        const clientId = getClientIdentity(request);
-        const lockStatus = await getLockStatus(clientId);
-        if (lockStatus.locked) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    message: '嘗試次數過多，請稍後再試',
-                    retry_after_seconds: lockStatus.retryAfterSeconds,
-                },
-                {
-                    status: 429,
-                    headers: { 'Retry-After': String(lockStatus.retryAfterSeconds) },
-                }
-            );
-        }
-
         const { password } = await request.json();
 
         const adminPassword = process.env.ADMIN_PASSWORD;
@@ -58,12 +40,37 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        // 帳號不符就不核對密碼，也不透露密碼對不對
+        const identity = await getAdminIdentity();
+        if (identity === 'signed_out' || identity === 'not_allowed') {
+            return NextResponse.json(
+                { success: false, identity, message: '請先用有後台權限的 Google 帳號登入' },
+                { status: 403 }
+            );
+        }
+
+        const clientId = getClientIdentity(request);
+        const attempt = await reserveAttempt(clientId);
+        if (!attempt.allowed) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: `嘗試次數過多，請約 ${Math.ceil(attempt.retryAfterSeconds / 60)} 分鐘後再試`,
+                    retry_after_seconds: attempt.retryAfterSeconds,
+                },
+                {
+                    status: 429,
+                    headers: { 'Retry-After': String(attempt.retryAfterSeconds) },
+                }
+            );
+        }
+
         if (secureCompare(password, adminPassword)) {
             await clearAuthFailures(clientId);
 
             // 產生唯一 session token，存入 DB
             const token = randomUUID();
-            const tokenHash = hashSessionToken(token);
+            const tokenHash = hashSessionToken(token, adminPassword);
             const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_S * 1000).toISOString();
 
             const supabase = createAdminClient();
@@ -97,20 +104,8 @@ export async function POST(request: NextRequest) {
             return response;
         }
 
-        const failureStatus = await registerAuthFailure(clientId);
-        if (failureStatus.lockedNow) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    message: '嘗試次數過多，請稍後再試',
-                    retry_after_seconds: failureStatus.retryAfterSeconds,
-                },
-                {
-                    status: 429,
-                    headers: { 'Retry-After': String(failureStatus.retryAfterSeconds) },
-                }
-            );
-        }
+        // 回應後才做，回應時間不透露是否觸發通知
+        after(() => reportFailure(clientId));
 
         return NextResponse.json(
             { success: false, message: '密碼錯誤' },
@@ -127,11 +122,13 @@ export async function POST(request: NextRequest) {
 
 // DELETE /api/admin/auth - 登出，撤銷 session token
 export async function DELETE(request: NextRequest) {
+    if (!isSameOriginMutation(request)) return NextResponse.json({ success: false }, { status: 403 });
     const token = request.cookies.get('admin_token')?.value;
 
-    if (token) {
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (token && adminPassword) {
         const supabase = createAdminClient();
-        await supabase.from('admin_sessions').delete().eq('token', hashSessionToken(token));
+        await supabase.from('admin_sessions').delete().eq('token', hashSessionToken(token, adminPassword));
     }
 
     const response = NextResponse.json({ success: true });

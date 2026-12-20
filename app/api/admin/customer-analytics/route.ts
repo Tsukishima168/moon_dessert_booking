@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
     try {
-        if (!(await ensureAdmin())) {
+        if (!(await ensureAdmin(req))) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
@@ -47,7 +47,8 @@ export async function GET(req: NextRequest) {
         const total_customers = allPhones.length;
 
         // 今日新客（今天有第一筆訂單）
-        const todayStr = now.toISOString().split('T')[0];
+        const taipei = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' });
+        const todayStr = taipei.format(now);
         const phoneFirstOrder: Record<string, string> = {};
         // 撈全部訂單算每個 phone 最早下單時間（不受 range 限制）
         const { data: allTimeOrders } = await adminClient
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
 
         (allTimeOrders || []).forEach(o => {
             if (o.phone && !phoneFirstOrder[o.phone]) {
-                phoneFirstOrder[o.phone] = o.created_at.split('T')[0];
+                phoneFirstOrder[o.phone] = taipei.format(new Date(o.created_at));
             }
         });
         const new_customers_today = Object.values(phoneFirstOrder).filter(d => d === todayStr).length;

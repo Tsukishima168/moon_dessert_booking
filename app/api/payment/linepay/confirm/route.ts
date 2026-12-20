@@ -12,11 +12,12 @@ import { createAdminClient } from '@/lib/supabase-admin';
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope';
 import { getPublicSiteUrl } from '@/src/lib/site-url';
 import { runOrderStatusSideEffects } from '@/src/services/order-status-side-effects.service';
+import { buildOrderSuccessPath } from '@/src/lib/order-success-token';
 
 export async function GET(request: NextRequest) {
   if (!process.env.LINEPAY_CHANNEL_ID || !process.env.LINEPAY_CHANNEL_SECRET) {
     return NextResponse.json(
-      { success: false, message: '線上付款功能即將開放，目前請使用銀行轉帳付款' },
+      { success: false, message: '目前未開放線上 LINE Pay，請使用結帳頁提供的銀行轉帳付款。' },
       { status: 503 }
     );
   }
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('[LINE Pay confirm] invalid site url:', error);
     return NextResponse.json(
-      { success: false, message: '站台網址未設定，無法確認付款' },
+      { success: false, message: '目前無法確認付款，請透過 LINE 提供訂單編號協助查詢，避免重複付款。' },
       { status: 500 }
     );
   }
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
     // 避免重複確認
     if (['paid', 'ready', 'completed'].includes(order.status)) {
       if (order.linepay_transaction_id === transactionId) {
-        return NextResponse.redirect(`${siteUrl}/order/success?orderId=${orderId}`);
+        return NextResponse.redirect(`${siteUrl}${buildOrderSuccessPath(orderId)}`);
       }
 
       console.error('[LINE Pay confirm] 已付款訂單的 transactionId 不一致:', {
@@ -76,6 +77,10 @@ export async function GET(request: NextRequest) {
         actualTransactionId: transactionId,
       });
       return NextResponse.redirect(`${siteUrl}/order/error?reason=transaction_mismatch`);
+    }
+
+    if (order.status !== 'pending') {
+      return NextResponse.redirect(`${siteUrl}/order/error?reason=payment_not_verified`);
     }
 
     const amount = Math.round(
@@ -114,6 +119,8 @@ export async function GET(request: NextRequest) {
         payment_method: 'line_pay',
         linepay_transaction_id: transactionId,
         payment_date: new Date().toISOString(),
+        // 後台用 updated_at 判斷畫面是否過期；付款也要更新，避免舊畫面蓋掉已付款。
+        updated_at: new Date().toISOString(),
       })
       .eq('order_id', orderId)
       .eq('checkout_site', SHOP_CHECKOUT_SITE)
@@ -156,7 +163,7 @@ export async function GET(request: NextRequest) {
 
     console.log(`[LINE Pay] 訂單 ${orderId} 付款確認成功，transactionId: ${transactionId}`);
 
-    return NextResponse.redirect(`${siteUrl}/order/success?orderId=${orderId}`);
+    return NextResponse.redirect(`${siteUrl}${buildOrderSuccessPath(orderId)}`);
   } catch (error) {
     console.error('[LINE Pay confirm] error:', error);
     return NextResponse.redirect(`${siteUrl}/order/error?reason=server_error`);

@@ -1,5 +1,4 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { isSeasonallyDisabledMenuItemName } from '@/src/lib/seasonal-menu';
 import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope';
 import { createSharedAuthStorage } from '@/src/lib/auth-storage';
 
@@ -26,7 +25,9 @@ function getSupabaseClient(): SupabaseClient {
   _supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: isBrowser,
-      detectSessionInUrl: isBrowser,
+      // Passport supplies a verified session; direct OAuth callbacks explicitly exchange PKCE codes.
+      detectSessionInUrl: false,
+      flowType: 'pkce',
       autoRefreshToken: isBrowser,
       storage: isBrowser ? createSharedAuthStorage() : undefined,
     },
@@ -309,7 +310,6 @@ export async function getMenuItems(mbtiType?: string): Promise<MenuItemWithVaria
 
     // 4. 組合資料
     const menuWithVariants: MenuItemWithVariants[] = menuItems
-      .filter((item) => !isSeasonallyDisabledMenuItemName(item.name || item.title || ''))
       .map((item) => {
         const itemVariants = variants?.filter(
           (v) => v.menu_item_id === item.id
@@ -366,7 +366,7 @@ export async function getMenuItems(mbtiType?: string): Promise<MenuItemWithVaria
 }
 
 // 依 slug 或 id 取得單一商品（P0-1 商品詳情頁用）：先按 slug 比對，查無再按 id 比對。
-// 沿用 getMenuItems() 既有容錯/組裝邏輯（含 variants、seasonal 過濾、欄位缺失容忍），避免另開一條查詢路徑。
+// 沿用 getMenuItems() 既有容錯/組裝邏輯（含 variants、欄位缺失容忍），避免另開一條查詢路徑。
 export async function getMenuItemBySlugOrId(
   idOrSlug: string
 ): Promise<MenuItemWithVariants | null> {

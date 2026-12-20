@@ -1,0 +1,11 @@
+{
+  "name": "MOON MOON 月島甜點",
+  "short_name": "月島甜點",
+  "lang": "zh-TW",
+  "start_url": "/",
+  "display": "browser",
+  "icons": [
+    { "src": "/moon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/moon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

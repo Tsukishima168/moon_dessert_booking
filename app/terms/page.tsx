@@ -1,53 +1,54 @@
+import { shareMetadata } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import Eyebrow from '@/components/ui/Eyebrow';
 import SectionHeading from '@/components/ui/SectionHeading';
+import LinkifyText from '@/components/ui/LinkifyText';
 
 export const metadata: Metadata = {
-  title: '服務條款｜月島甜點',
+  title: '服務條款',
   description: '月島甜點網站服務條款。',
   alternates: { canonical: '/terms' },
-  openGraph: {
-    title: '服務條款｜月島甜點 | MOON MOON 月島甜點',
+  ...shareMetadata({
+    title: '服務條款 | MOON MOON 月島甜點',
     description: '月島甜點網站服務條款。',
     url: 'https://shop.kiwimu.com/terms',
-    type: 'article',
-  },
+  }),
 };
 
 type TermsSection = { title: string; body: string };
 
 const SECTIONS: TermsSection[] = [
   {
-    title: '適用範圍',
-    body: '【待補：本條款適用對象與生效方式，需 Penso 或法務確認後填入。】',
+    title: '網站服務',
+    body: '本站提供月島甜點商品瀏覽、線上預訂與訂單查詢。訂購前請閱讀商品說明，並確認您需要的品項、規格、數量與取貨方式。',
   },
   {
     title: '帳號與訂購',
-    body: '【待補：會員帳號使用規範、訂購成立時點、訂單金額與內容以結帳頁當下顯示為準等條文，需法遵確認。】',
+    body: '您可以以訪客身分訂購，也可以透過 Kiwimu Passport 登入後查看會員資料與訂單。請使用可聯繫到您的姓名、電話與 Email，送出訂單前再次確認內容。',
   },
   {
     title: '商品與價格',
-    body: '【待補：商品內容以網站當下顯示為準、缺貨或價格異動處理方式等條文，需法遵確認。】',
+    body: '可訂購品項、規格與價格請查看商品頁及結帳明細。保存方式、成分與過敏原，或有客製需求，請私訊 LINE（https://lin.ee/MndRHE2）詢問；若商品未開放預訂，也請先透過 LINE 確認。',
   },
   {
-    title: '付款',
-    body: '【待補：付款方式（LINE Bank 轉帳／LINE Pay，實際依結帳頁顯示）、付款期限、逾期未付款處理方式，需法遵確認。】',
+    title: '付款與訂單確認',
+    body: '請使用結帳頁提供的付款方式，並依訂單畫面確認金額及付款資訊。銀行轉帳後請透過 LINE 提供訂單編號與帳號後五碼，供我們核對。未收到確認或付款狀態不明時，請先查詢原訂單，避免重複付款。',
   },
   {
-    title: '智慧財產權',
-    body: '【待補：網站內容、Kiwimu 品牌與角色圖像之著作權/商標歸屬與使用限制，需法遵確認。】',
+    title: '取貨與配送',
+    body: '請依訂單選擇的日期及時段安排取貨。宅配是否開放、可配送地點、運費及到貨安排，請在訂購前確認；特殊需求請透過 LINE 聯繫。',
   },
   {
-    title: '責任限制',
-    body: '【待補：不可抗力、系統中斷、第三方服務（LINE Pay、金流商）之責任範圍，需法遵確認。】',
+    title: '訂單變更與售後',
+    body: '如需取消、更改訂單或反映商品問題，請查看退換貨政策頁，並透過 LINE 提供訂單編號與需求。',
   },
   {
-    title: '準據法與管轄法院',
-    body: '【待補：準據法與管轄法院約定，需法遵確認。】',
+    title: '網站與品牌內容',
+    body: '如需使用月島甜點或 Kiwimu 的網站文字、照片與角色圖像，請先透過 LINE 聯繫，確認授權及使用方式。',
   },
   {
-    title: '條款修改',
-    body: '【待補：條款修改公告方式與生效時點，需法遵確認。】',
+    title: '聯絡我們',
+    body: '訂購、取貨、付款或網站使用有疑問，請透過 LINE 官方帳號 @931cxefd 聯繫月島甜點。',
   },
 ];
 
@@ -60,11 +61,11 @@ export default function TermsPage() {
           <div className="flex justify-center mb-6">
             <Eyebrow bordered>TERMS · 服務條款</Eyebrow>
           </div>
-          <h1 className="brand-display text-2xl sm:text-3xl lg:text-4xl mb-6 leading-snug">
+          <h1 className="brand-display text-2xl sm:text-3xl lg:text-4xl mb-6 leading-snug sm:leading-9 lg:leading-10">
             服務條款
           </h1>
           <p className="brand-body text-sm sm:text-base text-moon-text/90 max-w-2xl mx-auto">
-            本頁版型優先上線；法遵文字內容仍待 Penso 或法務確認後填入，目前章節僅為架構占位。
+            訂購前請確認商品、付款及取貨資訊。有特殊需求或訂單問題，歡迎透過 LINE 聯繫月島甜點。
           </p>
         </div>
       </section>
@@ -77,7 +78,7 @@ export default function TermsPage() {
           >
             <SectionHeading className="mb-8 sm:mb-12" title={section.title} />
             <div className="max-w-2xl mx-auto">
-              <p className="brand-body text-sm sm:text-base text-moon-gold">{section.body}</p>
+              <p className="brand-body text-sm sm:text-base text-moon-muted"><LinkifyText text={section.body} /></p>
             </div>
           </section>
         ))}

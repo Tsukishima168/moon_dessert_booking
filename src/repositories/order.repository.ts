@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase-admin'
 import type { Order, OrderItem } from '@/lib/supabase'
-import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
+import { ADMIN_ORDER_SITES, type AdminSite, SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope'
 
 // 後台完整訂單型別（含新欄位）
 export interface AdminOrder {
@@ -23,7 +23,7 @@ export interface AdminOrder {
   delivery_address: string | null
   delivery_fee: number
   delivery_notes: string | null
-  checkout_site: string
+  checkout_site: AdminSite
   source_from: string
   admin_notes: string | null
   status: string
@@ -99,16 +99,15 @@ export async function insertOrder(payload: InsertOrderPayload): Promise<AdminOrd
  * @param orderId - 訂單 ID（格式 ORD{timestamp}）
  * @returns AdminOrder 物件，找不到時回傳 null
  */
-export async function findOrderById(
-  orderId: string,
-  checkoutSite: string = SHOP_CHECKOUT_SITE
+export async function findAdminOrderById(
+  orderId: string
 ): Promise<AdminOrder | null> {
   const adminClient = createAdminClient()
   const { data, error } = await adminClient
     .from('orders')
     .select('*')
     .eq('order_id', orderId)
-    .eq('checkout_site', checkoutSite)
+    .in('checkout_site', ADMIN_ORDER_SITES)
     .maybeSingle()
   if (error) throw error
   return data as AdminOrder | null
@@ -116,26 +115,59 @@ export async function findOrderById(
 
 /**
  * 更新訂單欄位（後台管理用）
- * @param orderId - 訂單 ID
+ * @param previous - 讀取時的訂單版本
  * @param payload - 要更新的欄位（部分更新）
  * @returns 更新後的 AdminOrder
  */
 export async function updateOrder(
+  previous: AdminOrder,
+  payload: UpdateOrderPayload
+): Promise<AdminOrder | null> {
+  const query = createAdminClient()
+    .from('orders')
+    .update(payload)
+    .eq('order_id', previous.order_id)
+    .eq('checkout_site', previous.checkout_site)
+    .eq('status', previous.status)
+  // 在同一筆 UPDATE 比對，防止讀取後到寫入前又有人改單。
+  const versioned = previous.updated_at == null
+    ? query.is('updated_at', null)
+    : query.eq('updated_at', previous.updated_at)
+  const { data, error } = await versioned.select('*').maybeSingle()
+  if (error) throw error
+  return data as AdminOrder | null
+}
+
+// 結帳成功頁摘要型別（僅含頁面實際需要的欄位）
+// user_id 僅供伺服器端做「登入用戶擁有此訂單」的授權判斷，不可傳給前端元件渲染。
+export interface OrderSuccessSummary {
+  order_id: string
+  status: string
+  payment_method: string | null
+  payment_date: string | null
+  final_price: number
+  items: OrderItem[]
+  user_id: string | null
+}
+
+/**
+ * 依訂單 ID 查詢結帳成功頁所需的訂單摘要欄位
+ * @param orderId - 訂單 ID（格式 ORD{timestamp}）
+ * @returns OrderSuccessSummary 物件，找不到時回傳 null
+ */
+export async function findOrderSuccessSummary(
   orderId: string,
-  payload: UpdateOrderPayload,
   checkoutSite: string = SHOP_CHECKOUT_SITE
-): Promise<AdminOrder> {
+): Promise<OrderSuccessSummary | null> {
   const adminClient = createAdminClient()
   const { data, error } = await adminClient
     .from('orders')
-    .update(payload)
+    .select('order_id, status, payment_method, payment_date, final_price, items, user_id')
     .eq('order_id', orderId)
     .eq('checkout_site', checkoutSite)
-    .select('*')
     .maybeSingle()
   if (error) throw error
-  if (!data) throw new Error(`訂單 ${orderId} 不存在`)
-  return data as AdminOrder
+  return data as OrderSuccessSummary | null
 }
 
 /**
@@ -203,18 +235,20 @@ export async function countConfirmedOrdersByDate(
  * @param limit - 回傳筆數上限，預設 100
  * @returns Order 陣列
  */
-export async function findOrders(
+export async function findAdminOrders(
   status?: string,
   limit: number = 100,
-  checkoutSite: string = SHOP_CHECKOUT_SITE
+  sites: readonly AdminSite[] = ADMIN_ORDER_SITES,
+  offset = 0
 ): Promise<Order[]> {
   const adminClient = createAdminClient()
   let query = adminClient
     .from('orders')
     .select('*')
-    .eq('checkout_site', checkoutSite)
+    .in('checkout_site', sites)
     .order('created_at', { ascending: false })
-    .limit(limit)
+    .order('order_id', { ascending: false })
+    .range(offset, offset + limit - 1)
 
   if (status && status !== 'all') {
     query = query.eq('status', status)

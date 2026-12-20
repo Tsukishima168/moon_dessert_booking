@@ -1,54 +1,51 @@
+import { shopLogo } from '@/lib/share-metadata';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
-import '../styles/kiwimu-universe.css';
+import '../styles/kiwimu-universe-layered.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import CartSidebar from '@/components/CartSidebar';
 import MobileCartBar from '@/components/MobileCartBar';
 import GoogleAnalytics from '@/components/GoogleAnalytics';
+import { buildGaBootstrapScript } from '@/lib/ga-hosts';
 import FacebookPixel from '@/components/FacebookPixel';
+import AttributionSync from '@/components/AttributionSync';
 import { serializeJsonLd } from '@/lib/json-ld';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
+// Inter 只當西文與數字後備；主字體堆疊（系統中文字優先）定義在 app/globals.css 的 --font-sans。
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter-latin', display: 'swap' });
 
 // 網站基本資訊（計畫1：安南區・果菜市場・本原街在地）
 const siteConfig = {
   name: 'MOON MOON | 月島甜點',
-  title: '月島甜點 | 安南區果菜市場・本原街療癒系甜點預訂',
-  description: '安南區本原街・果菜市場周邊療癒系甜點工作室。從情緒出發的甜點設計，結合 Kiwimu MBTI，為你找到最適合當下的甜點。本原街自取或宅配到府。',
+  title: '月島甜點 | 台南安南區本原街・果菜市場甜點預訂',
+  description: '台南安南區本原街・果菜市場周邊的甜點店，主要做千層蛋糕、戚風蛋糕、巴斯克乳酪和提拉米蘇，也可以用 Kiwimu MBTI 測驗挑甜點。本原街自取，配送需求請先確認。',
   url: 'https://shop.kiwimu.com',
   locale: 'zh_TW',
   type: 'website' as const, // Fix TypeScript type
-  image: 'https://res.cloudinary.com/dvizdsv4m/image/upload/v1768743629/Dessert-Chinese_u8uoxt.png', // OG 分享圖
+  image: shopLogo,
 };
 
-const publicMenuHighlights = [
-  '北海道經典巴斯克',
-  '茶香巴斯克',
-  '檸檬柚子千層',
-  '經典十勝原味千層',
-  '奶酒提拉米蘇',
-  '經典提拉米蘇',
-  '北海道十勝戚風',
-  '經典烤布丁',
-];
+const publicStorePhone = process.env.NEXT_PUBLIC_STORE_PHONE || '+886-6-247-5468';
 
-const publicStorePhone = process.env.NEXT_PUBLIC_STORE_PHONE;
+// 五站共用同一個店家實體代號（以 map 為準），搜尋引擎才會認成同一家店。
+const storeEntityId = 'https://map.kiwimu.com/#moonmoon';
 
 const structuredData = {
   '@context': 'https://schema.org',
   '@graph': [
     {
       '@type': 'Bakery',
-      '@id': `${siteConfig.url}#business`,
-      name: 'MOON MOON 月島甜點',
+      '@id': storeEntityId,
+      name: 'Moon Moon 月島甜點',
+      alternateName: ['MOON MOON DESSERT 月島甜點咖啡店', '月島甜點店', 'MOON MOON'],
       image: siteConfig.image,
-      url: siteConfig.url,
+      url: 'https://map.kiwimu.com/',
       ...(publicStorePhone ? { telephone: publicStorePhone } : {}),
       address: {
         '@type': 'PostalAddress',
-        streetAddress: '台南市安南區本原街一段97巷',
+        streetAddress: '本原街一段97巷168號',
         addressLocality: '安南區',
         addressRegion: '台南市',
         postalCode: '709',
@@ -56,20 +53,40 @@ const structuredData = {
       },
       geo: {
         '@type': 'GeoCoordinates',
-        latitude: 23.0478,
-        longitude: 120.1831,
+        // 與 kiwimu／map／passport／gacha 四站一致的店面座標（原值 23.0478, 120.1831 差約 1.6 km）。
+        latitude: 23.0473181,
+        longitude: 120.1987003,
       },
-      areaServed: ['台南市安南區', '本原街', '果菜市場周邊', '台灣'],
-      openingHoursSpecification: {
-        '@type': 'OpeningHoursSpecification',
-        dayOfWeek: ['Sunday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-        opens: '10:00',
-        closes: '18:00',
-      },
+      areaServed: ['台南市安南區', '本原街', '果菜市場周邊'],
+      openingHoursSpecification: [
+        {
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: ['Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+          opens: '13:00',
+          closes: '18:00',
+        },
+        {
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: 'Saturday',
+          opens: '11:00',
+          closes: '19:00',
+        },
+        {
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: 'Sunday',
+          opens: '11:00',
+          closes: '18:00',
+        },
+      ],
       priceRange: '$$',
       servesCuisine: 'Dessert',
       description: siteConfig.description,
-      hasMenu: `${siteConfig.url}/#menu-section`,
+      hasMenu: 'https://map.kiwimu.com/menu',
+      hasMap: 'https://maps.google.com/?cid=8615751481764511188',
+      sameAs: [
+        'https://www.instagram.com/moon_moon_dessert/',
+        'https://lin.ee/MndRHE2',
+      ],
       acceptsReservations: true,
     },
     {
@@ -80,29 +97,13 @@ const structuredData = {
       inLanguage: 'zh-TW',
       description: siteConfig.description,
       publisher: {
-        '@id': `${siteConfig.url}#business`,
+        '@id': storeEntityId,
       },
       potentialAction: {
         '@type': 'OrderAction',
         target: siteConfig.url,
         name: '線上預訂本季甜點',
       },
-    },
-    {
-      '@type': 'OfferCatalog',
-      '@id': `${siteConfig.url}#menu-highlights`,
-      name: '月島甜點公開菜單摘要',
-      itemListElement: publicMenuHighlights.map((name) => ({
-        '@type': 'Offer',
-        itemOffered: {
-          '@type': 'Product',
-          name,
-          category: '甜點',
-          brand: {
-            '@id': `${siteConfig.url}#business`,
-          },
-        },
-      })),
     },
   ],
 };
@@ -115,7 +116,7 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
-  keywords: ['本原街甜點', '安南區果菜市場甜點', '果菜市場附近甜點', '安南區甜點', '月島甜點', '安南區美食', 'MBTI甜點', '療癒甜點', '甜點訂購', 'MoonMoon Dessert'],
+  keywords: ['本原街甜點', '安南區果菜市場甜點', '果菜市場附近甜點', '安南區甜點', '月島甜點', '安南區美食', 'MBTI甜點', '千層蛋糕', '戚風蛋糕', '巴斯克', '提拉米蘇', '甜點訂購', 'MoonMoon Dessert'],
   authors: [{ name: 'Moon Moon Dessert Studio' }],
   creator: 'Moon Moon Dessert Studio',
   publisher: 'Moon Moon Dessert Studio',
@@ -134,8 +135,10 @@ export const metadata: Metadata = {
     images: [
       {
         url: siteConfig.image,
-        width: 1200,
-        height: 630,
+        // 實際尺寸（2174×312 的 logo 圖）。先前誤宣告 1200×630，社群預覽會被裁切或留白。
+        // TODO（需店主提供）：做一張 1200×630 的分享圖後，換掉 siteConfig.image 並把尺寸改回 1200×630。
+        width: 2174,
+        height: 312,
         alt: siteConfig.name,
       },
     ],
@@ -147,7 +150,6 @@ export const metadata: Metadata = {
     title: siteConfig.title,
     description: siteConfig.description,
     images: [siteConfig.image],
-    creator: '@moonmoondessert', // 如果有 Twitter 請替換
   },
 
   // 其他 meta tags
@@ -168,10 +170,11 @@ export const metadata: Metadata = {
     google: '2RFBMYJ30DsIGKJ9nRS1286s4lbJNFMOsK7s_QDQhSs',
   },
 
+  manifest: '/shop.webmanifest',
   icons: {
     icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
     shortcut: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/moon-180.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 
@@ -181,11 +184,33 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-TW" className="font-sans" suppressHydrationWarning>
+    <html lang="zh-TW" className={`${inter.variable} font-sans`} suppressHydrationWarning>
       <head>
         {/* Viewport and theme */}
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
-        <meta name="theme-color" content="#0A0A0A" />
+        <meta name="theme-color" content="#1F2F1F" />
+
+        {/* 中文字型用手機／系統內建字（-apple-system、PingFang TC 等），不再下載網路中文字型。堆疊定義在 app/globals.css 的 --font-sans；Universe rail kit 不載字體。 */}
+
+        {/*
+          gtag stub — 定義 window.dataLayer / window.gtag，跟正式網域判斷完全脫鉤。
+          必須同步、無條件、在任何 body 內元件 hydrate 前就存在，否則
+          PurchaseTracker／ProductViewTracker 等在 mount 時呼叫 trackShopEvent，
+          會因為 window.gtag 還不存在而整個事件憑空消失（曾經發生過：GoogleAnalytics
+          的正式網域判斷需要等 client mount 才知道 hostname，導致 stub 延後出現，
+          on first render 就送出的事件全部漏掉，purchase 還因此被誤標記成「已送出」）。
+          在正式網域白名單上，同一段 script 也會同步排入 gtag('js') 與
+          gtag('config')，確保 config 永遠排在所有事件前面（事件若排在 config
+          之前，gtag.js 載入後會被丟掉）。gtag.js 本身由 components/GoogleAnalytics.tsx
+          載入。邏輯與白名單見 lib/ga-hosts.ts。
+        */}
+        <script
+          id="gtag-stub"
+          dangerouslySetInnerHTML={{
+            __html: buildGaBootstrapScript(process.env.NODE_ENV === 'production'),
+          }}
+        />
+
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -234,7 +259,14 @@ export default function RootLayout({
                     var nextSearch = url.searchParams.toString();
                     window.history.replaceState({}, '', url.pathname + (nextSearch ? '?' + nextSearch : '') + url.hash);
                   }
-                  if (Array.from(url.searchParams.keys()).length > 0) {
+                  // 保留廣告點擊識別碼給歸因使用，只有這些參數時由 canonical 合併。
+                  var clickParams = [
+                    'utm_id', 'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic', 'gclid',
+                    'gbraid', 'wbraid', 'dclid', 'fbclid', 'igsh',
+                    'igshid', 'msclkid', 'ttclid', 'twclid', 'li_fat_id',
+                    'srsltid',
+                  ];
+                  if (Array.from(url.searchParams.keys()).some((key) => !clickParams.includes(key))) {
                     var robots = document.querySelector('meta[name="robots"]') || document.createElement('meta');
                     robots.setAttribute('name', 'robots');
                     robots.setAttribute('content', 'noindex,nofollow');
@@ -254,11 +286,13 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={inter.variable}>
+      <body>
         {/* Google Analytics */}
         <GoogleAnalytics />
         {/* Facebook Pixel */}
         <FacebookPixel />
+        {/* R4：跨站第一接觸歸因 cookie（kw_attr）寫入器 */}
+        <AttributionSync />
 
         <Navbar />
         <main>{children}</main>

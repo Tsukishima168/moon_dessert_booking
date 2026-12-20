@@ -124,7 +124,10 @@ export default function AdminSidebar() {
     <nav className="flex-1 px-4 py-6 overflow-y-auto">
       <div className="space-y-2">
         {navItems.map((item) => {
-          const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
+          // 訂單管理的網址是 /admin，每個後台頁面都以它開頭，所以另外比對。
+          const isActive = item.href === '/admin'
+            ? pathname === '/admin' || pathname.startsWith('/admin/orders')
+            : pathname === item.href || pathname.startsWith(item.href + '/');
           return (
             <Link
               key={item.href}
@@ -136,7 +139,7 @@ export default function AdminSidebar() {
               onClick={() => setIsMobileOpen(false)}
               title={isCollapsed ? item.label : ''}
             >
-              <span className="flex-shrink-0">{item.icon}</span>
+              <span className="shrink-0">{item.icon}</span>
               {!isCollapsed && <span className="flex-1">{item.label}</span>}
               {!isCollapsed && item.badge && (
                 <span className="px-2 py-1 text-xs bg-red-500 text-white">
@@ -199,12 +202,14 @@ export default function AdminSidebar() {
       </aside>
 
       {/* 手機版 - 頂部導航按鈕 */}
-      <div className="md:hidden sticky top-0 z-40 bg-moon-black border-b border-moon-border px-4 py-4 flex items-center justify-between">
+      <div className="md:hidden h-[60px] shrink-0 sticky top-0 z-40 bg-moon-black border-b border-moon-border px-4 py-2 flex items-center justify-between">
         <Link href="/admin" className="flex items-center gap-2">
           <span className="text-xl">🌙</span>
           <span className="font-bold text-moon-accent">管理後台</span>
         </Link>
         <button
+          aria-label={isMobileOpen ? '關閉後台選單' : '開啟後台選單'}
+          aria-expanded={isMobileOpen}
           onClick={() => setIsMobileOpen(!isMobileOpen)}
           className="p-2 hover:bg-moon-border transition"
         >
@@ -214,7 +219,7 @@ export default function AdminSidebar() {
 
       {/* 手機版 - 滑出菜單 */}
       {isMobileOpen && (
-        <div className="md:hidden fixed inset-0 top-[60px] z-30 bg-black/50" onClick={() => setIsMobileOpen(false)}>
+        <div className="md:hidden absolute inset-x-0 bottom-0 top-[60px] z-30 bg-black/50" onClick={() => setIsMobileOpen(false)}>
           <div
             className="absolute left-0 top-0 w-64 bg-moon-black border-r border-moon-border h-full overflow-y-auto flex flex-col"
             onClick={(e) => e.stopPropagation()}

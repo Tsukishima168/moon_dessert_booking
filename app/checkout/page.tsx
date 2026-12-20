@@ -7,11 +7,21 @@ import { CheckCircle, LogIn, MapPin, RefreshCw, Tag, User } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { TAIWAN_CITIES } from '@/lib/taiwan-data';
+import { isPickupOnlyItem } from '@/lib/delivery-type';
 import { supabase } from '@/lib/supabase'; // Import Supabase
-import { readShopAttribution, trackShopEvent } from '@/lib/shop-analytics';
+import { readShopAttribution, trackShopEvent, hasPurchaseBeenTracked, markPurchaseTracked } from '@/lib/shop-analytics';
 import { getResolvedUser, getServerSessionUser } from '@/lib/client-auth';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
-import liff from '@line/liff';
+import {
+  DAY_BLOCK_LABEL,
+  DAY_BLOCK_MESSAGE,
+  DELIVERY_TIME_SLOTS,
+  getDayBlock,
+  parseBusinessDayRules,
+  pickupSlotsFor,
+  type BusinessDayRules,
+} from '@/src/lib/business-days';
+import { mergeLinePayStatus, parsePaymentConfig, type PaymentConfig } from '@/src/lib/payment-config';
 
 interface CheckoutFormData {
   customer_name: string;
@@ -35,11 +45,11 @@ interface PendingOrderSnapshot {
   amount: number;
   items: Array<{ name: string; quantity: number; price: number }>;
   linePayUrl: string;
+  lineMessage?: string;
   createdAt: string;
 }
 
-const STORE_PICKUP_ADDRESS = '月島甜點店 台南市安南區本原街一段97巷';
-const PICKUP_TIME_SLOTS = ['12:00-13:00', '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00'] as const;
+const STORE_PICKUP_ADDRESS = '月島甜點店 台南市安南區本原街一段97巷168號';
 const PENDING_ORDER_STORAGE_KEY = 'moonmoon_pending_order';
 const PENDING_ORDER_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -64,16 +74,6 @@ interface DeliveryConfig {
   delivery_available: boolean;
   pickup_available: boolean;
 }
-type LinePayStatus = 'hidden' | 'internal_test' | 'public';
-interface PaymentConfig {
-  bank_name: string;
-  bank_code: string;
-  bank_account: string;
-  line_pay: boolean;
-  line_pay_status: LinePayStatus;
-  can_use_line_pay: boolean;
-  bank_transfer: boolean;
-}
 
 // 解析公開 /api/settings（raw key-value）；缺值時回退結帳頁既有寫死值（行為不變）
 function parseDeliveryConfig(raw: unknown): DeliveryConfig {
@@ -86,53 +86,15 @@ function parseDeliveryConfig(raw: unknown): DeliveryConfig {
     pickup_available: typeof o.pickup_available === 'boolean' ? o.pickup_available : true,
   };
 }
-function parseLinePayStatus(value: unknown): LinePayStatus {
-  return value === 'internal_test' || value === 'public' ? value : 'hidden';
-}
-function parsePaymentConfig(raw: unknown): PaymentConfig {
-  const o = isRecord(raw) ? raw : {};
-  const m = isRecord(o.methods) ? o.methods : {};
-  const linePayEnabled = typeof m.line_pay === 'boolean' ? m.line_pay : false;
-  const linePayStatus = parseLinePayStatus(o.line_pay_status);
-  return {
-    bank_name: typeof o.bank_name === 'string' && o.bank_name ? o.bank_name : '連線商業銀行',
-    bank_code: typeof o.bank_code === 'string' && o.bank_code ? o.bank_code : '824',
-    bank_account: typeof o.bank_account === 'string' && o.bank_account ? o.bank_account : '111007479473',
-    line_pay: linePayEnabled,
-    line_pay_status: linePayStatus,
-    can_use_line_pay: linePayEnabled && linePayStatus === 'public',
-    bank_transfer: typeof m.bank_transfer === 'boolean' ? m.bank_transfer : true,
-  };
-}
-function mergeLinePayStatus(base: PaymentConfig, raw: unknown): PaymentConfig {
-  const o = isRecord(raw) ? raw : {};
-  const linePayEnabled = typeof o.enabled === 'boolean' ? o.enabled : base.line_pay;
-  const linePayStatus = parseLinePayStatus(o.status);
-  return {
-    ...base,
-    line_pay: linePayEnabled,
-    line_pay_status: linePayStatus,
-    can_use_line_pay: typeof o.can_use_line_pay === 'boolean'
-      ? o.can_use_line_pay
-      : linePayEnabled && linePayStatus === 'public',
-  };
-}
 function parseMinOrderAmount(raw: unknown): number {
   const o = isRecord(raw) ? raw : {};
   return typeof o.minimum_order_amount === 'number' ? o.minimum_order_amount : 0;
 }
-// closed_days: 0=Sunday...6=Saturday（對齊 settings.service.ts BusinessHours）。
-// 讀不到或格式不對時回退既有寫死值 [1]（週一公休），維持接線前行為不變。
-const DEFAULT_CLOSED_DAYS: number[] = [1];
 const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];
-function parseClosedDays(raw: unknown): number[] {
-  const o = isRecord(raw) ? raw : {};
-  const value = o.closed_days;
-  if (!Array.isArray(value)) return DEFAULT_CLOSED_DAYS;
-  const days = value.filter(
-    (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 6
-  );
-  return days.length > 0 ? days : DEFAULT_CLOSED_DAYS;
+// 後台把某天接單上限設為 0 ＝ 暫停預訂（滿單或特休）。
+function parseLockedDates(raw: unknown): string[] {
+  const special = isRecord(raw) && isRecord(raw.special_dates) ? raw.special_dates : {};
+  return Object.keys(special).filter((date) => special[date] === 0);
 }
 function describeClosedDays(days: number[], suffix: string): string {
   const unique = Array.from(new Set(days)).sort((a, b) => a - b);
@@ -153,11 +115,15 @@ export default function CheckoutPage() {
     normalizePrices,
   } = useCartStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [checkoutMessage, setCheckoutMessage] = useState('');
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [orderId, setOrderId] = useState('');
   const [confirmedName, setConfirmedName] = useState('');
   const [confirmedAmount, setConfirmedAmount] = useState(0);
   const [linePayUrl, setLinePayUrl] = useState('');
+  // 帶進 LINE@ 的訂單訊息（同時複製到剪貼簿，LINE 沒自動帶入時客人可直接貼上）
+  const [lineMessage, setLineMessage] = useState('');
+  const [lineCopyState, setLineCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [savedItems, setSavedItems] = useState<Array<{ name: string; quantity: number; price: number }>>([]);
   const [isLinePayLoading, setIsLinePayLoading] = useState(false);
   const [promoInput, setPromoInput] = useState('');
@@ -165,7 +131,8 @@ export default function CheckoutPage() {
   const [promoError, setPromoError] = useState('');
   const [promoMessage, setPromoMessage] = useState('');
   const [reservationRules, setReservationRules] = useState<any>(null);
-  const [closedDays, setClosedDays] = useState<number[]>(DEFAULT_CLOSED_DAYS);
+  const [dayRules, setDayRules] = useState<BusinessDayRules>(() => parseBusinessDayRules(null));
+  const [lockedDates, setLockedDates] = useState<string[]>([]);
   const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig | null>(null);
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
   const [minOrderAmount, setMinOrderAmount] = useState(0);
@@ -187,6 +154,8 @@ export default function CheckoutPage() {
     handleSubmit,
     watch,
     setValue,
+    getFieldState,
+    resetField,
     formState: { errors },
   } = useForm<CheckoutFormData>({
     defaultValues: {
@@ -220,6 +189,7 @@ export default function CheckoutPage() {
       setConfirmedAmount(Number(pending.amount) || 0);
       setSavedItems(Array.isArray(pending.items) ? pending.items : []);
       setLinePayUrl(pending.linePayUrl || '');
+      setLineMessage(pending.lineMessage || '');
       setOrderSuccess(true);
       return true;
     } catch (error) {
@@ -237,71 +207,80 @@ export default function CheckoutPage() {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
     }
+    setCheckoutMessage('');
     setOrderSuccess(false);
     setOrderId('');
     setConfirmedName('');
     setConfirmedAmount(0);
     setSavedItems([]);
     setLinePayUrl('');
+    setLineMessage('');
+    setLineCopyState('idle');
   }, []);
 
-  const loadUserProfile = useCallback(async (email: string) => {
-    try {
-      const response = await fetch('/api/user/profile');
-      if (!response.ok) throw new Error('載入會員資料失敗');
-
-      const profile = await response.json();
-      if (profile?.full_name) setValue('customer_name', profile.full_name);
-      if (profile?.phone) setValue('phone', profile.phone);
-      if (profile?.email) {
-        setValue('email', profile.email);
-        return;
+  const authRevision = useRef(0);
+  const currentMember = useRef<string | null>(null);
+  const loginRequested = useRef(false);
+  const clearMember = useCallback(() => {
+    if (currentMember.current) {
+      for (const field of ['customer_name', 'phone', 'email'] as const) {
+        // resetField also drops the edited flag, so the next account can fill it in.
+        resetField(field, { defaultValue: '' });
       }
-    } catch {
-      // ignore
     }
-    setValue('email', email);
-  }, [setValue]);
+    currentMember.current = null;
+    setLoggedInUser(null);
+    setAuthStatus('guest');
+    setAuthMessage('尚未登入也可以下單；若要自動帶入會員資料，請先登入。');
+  }, [resetField]);
 
   const resolveCheckoutSession = useCallback(async () => {
+    const revision = ++authRevision.current;
+    const stale = () => revision !== authRevision.current;
     try {
       setAuthStatus('loading');
-      setAuthMessage('');
-
-      const serverUser = await getServerSessionUser();
-      if (serverUser) {
-        const nextUser = { email: serverUser.email || '', id: serverUser.id };
-        setLoggedInUser(nextUser);
-        setAuthStatus('authenticated');
-        setAuthMessage('會員資料已同步，姓名 / 電話 / Email 會自動帶入。');
-        await loadUserProfile(nextUser.email);
-        return;
+      const member = await getServerSessionUser() ?? await getResolvedUser();
+      if (stale()) return;
+      if (!member) return clearMember();
+      if (currentMember.current && currentMember.current !== member.id) clearMember();
+      if (currentMember.current !== member.id) {
+        currentMember.current = member.id;
+        try {
+          trackShopEvent(loginRequested.current ? 'checkout_login_success' : 'checkout_session_restored');
+        } catch { /* Analytics must not block checkout. */ }
       }
-
-      const browserUser = await getResolvedUser();
-      if (!browserUser) {
-        setLoggedInUser(null);
-        setAuthStatus('guest');
-        setAuthMessage('尚未登入也可以下單；若要自動帶入會員資料，請先登入。');
-        return;
-      }
-
-      const nextUser = { email: browserUser.email || '', id: browserUser.id };
-      setLoggedInUser(nextUser);
+      loginRequested.current = false;
+      setLoggedInUser({ id: member.id, email: member.email || '' });
       setAuthStatus('authenticated');
-      setAuthMessage('會員資料已同步，姓名 / 電話 / Email 會自動帶入。');
-      await loadUserProfile(nextUser.email);
-    } catch (error) {
-      console.error('確認會員 session 失敗:', error);
-      setLoggedInUser(null);
-      setAuthStatus('guest');
+      setAuthMessage('已登入，請確認聯絡資料。');
+      let profile: { id?: string; full_name?: string; phone?: string; email?: string } = {};
+      try {
+        const response = await fetch('/api/user/profile', { cache: 'no-store' });
+        if (response.ok) profile = (await response.json()) ?? {};
+      } catch { /* Keep manual entry available. */ }
+      if (stale()) return;
+      if (profile.id && profile.id !== member.id) {
+        clearMember();
+        setAuthMessage('登入身分已變更，請重新登入並確認聯絡資料。');
+        return;
+      }
+      const fill = (field: 'customer_name' | 'phone' | 'email', value?: string | null) => {
+        if (value && !getFieldState(field).isDirty) setValue(field, value);
+      };
+      fill('customer_name', profile.full_name);
+      fill('phone', profile.phone);
+      fill('email', profile.email || member.email);
+    } catch {
+      if (stale()) return;
+      clearMember();
       setAuthMessage('目前無法確認會員登入狀態，你仍可先手動下單。');
     }
-  }, [loadUserProfile]);
+  }, [clearMember, getFieldState, setValue]);
 
   const handleCheckoutLogin = () => {
     if (authLoginBusy) return;
 
+    loginRequested.current = true;
     setAuthLoginBusy(true);
     setAuthMessage('已開啟 Passport 登入視窗，完成後會留在結帳頁。');
     openPassportLogin({
@@ -311,10 +290,12 @@ export default function CheckoutPage() {
         await resolveCheckoutSession();
         setAuthLoginBusy(false);
       },
-      onError: (detail) => {
+      onError: () => {
+        loginRequested.current = false;
         setAuthLoginBusy(false);
+        if (currentMember.current) return;
         setAuthStatus('guest');
-        setAuthMessage(detail.message || '登入未完成，請允許彈出視窗後再試一次。');
+        setAuthMessage('登入未完成，請依登入頁指示操作；若視窗被阻擋，請允許彈出視窗後再試。');
       },
     });
   };
@@ -330,73 +311,128 @@ export default function CheckoutPage() {
 
     // 2. 監聽 Auth 狀態變更
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (session?.user) {
-        const { id, email } = session.user;
-        setLoggedInUser({ email: email || '', id });
-        setAuthStatus('authenticated');
-        setAuthMessage('會員資料已同步，姓名 / 電話 / Email 會自動帶入。');
-        void loadUserProfile(email || '');
-      } else if (event === 'SIGNED_OUT') {
-        // 只有「明確登出」才降級為訪客；忽略 INITIAL_SESSION / null 事件，
-        // 避免覆蓋掉 resolveCheckoutSession 透過 server cookie 確認的登入狀態
-        // （passport SSO 登入只設 server cookie，client localStorage 可能沒有 session）。
-        setLoggedInUser(null);
-        setAuthStatus('guest');
-        setAuthMessage('尚未登入也可以下單；若要自動帶入會員資料，請先登入。');
+      if (event === 'SIGNED_OUT') {
+        authRevision.current++;
+        loginRequested.current = false;
+        clearMember();
+      } else if (session?.user && session.user.id !== currentMember.current) {
+        // Run outside the auth lock. A later sign-out cancels this refresh.
+        const revision = authRevision.current;
+        setTimeout(() => {
+          if (revision === authRevision.current) void resolveCheckoutSession();
+        }, 0);
       }
     });
 
     // 3. Initialize LINE LIFF
+    // 只在 LINE 內建瀏覽器或 LIFF 回跳時才動態載入 @line/liff，避免一般瀏覽器下載整包 SDK。
+    let liffActive = true;
     const liffId = process.env.NEXT_PUBLIC_LIFF_ID;
-    if (liffId) {
-      liff.init({ liffId })
-        .then(() => {
-          if (liff.isLoggedIn()) {
-            liff.getProfile()
-              .then((profile) => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const shouldInitLiff =
+      Boolean(liffId) &&
+      (/\bLine\//i.test(navigator.userAgent) ||
+        searchParams.has('liff.state') ||
+        searchParams.has('liffClientId'));
+    if (shouldInitLiff && liffId) {
+      import('@line/liff')
+        .then(({ default: liff }) =>
+          liff.init({ liffId }).then(() => {
+            if (!liffActive || !liff.isLoggedIn()) return;
+            return liff.getProfile().then((profile) => {
+              if (liffActive && !currentMember.current && !getFieldState('customer_name').isDirty) {
                 setValue('customer_name', profile.displayName);
-              })
-              .catch(err => console.error('LIFF getProfile Error:', err));
-          }
-        })
+              }
+            });
+          })
+        )
         .catch((err) => console.error('LIFF init Error:', err));
     }
 
     return () => {
+      liffActive = false;
+      authRevision.current++;
       window.removeEventListener(PASSPORT_AUTH_COMPLETE_EVENT, handlePassportComplete);
       subscription.unsubscribe();
     };
-  }, [restorePendingOrder, resolveCheckoutSession, loadUserProfile, setValue]);
+  }, [restorePendingOrder, resolveCheckoutSession, clearMember, getFieldState, setValue]);
 
-  // 載入預訂規則
+  // 載入預訂規則（與 LINE Pay 狀態並行請求，消除結帳頁啟動瀑布延遲）
   useEffect(() => {
+    let active = true;
     const loadReservationRules = async () => {
       try {
-        const response = await fetch('/api/settings');
-        if (response.ok) {
-          const settings = await response.json();
+        const [settingsResult, linePayResult] = await Promise.allSettled([
+          fetch('/api/settings'),
+          fetch('/api/payment/linepay/status'),
+        ]);
+        if (!active) return;
+
+        if (settingsResult.status === 'fulfilled' && settingsResult.value.ok) {
+          const settings = await settingsResult.value.json();
+          if (!active) return;
+
           const parsedPaymentConfig = parsePaymentConfig(settings.payment_settings);
           setReservationRules(settings.reservation_rules);
-          setClosedDays(parseClosedDays(settings.business_hours));
+          setDayRules(parseBusinessDayRules(settings.business_hours));
+          setLockedDates(parseLockedDates(settings.daily_capacity));
           setDeliveryConfig(parseDeliveryConfig(settings.delivery_settings));
-          setPaymentConfig(parsedPaymentConfig);
           setMinOrderAmount(parseMinOrderAmount(settings.order_rules));
-          const linePayStatusResponse = await fetch('/api/payment/linepay/status');
-          if (linePayStatusResponse.ok) {
-            setPaymentConfig(mergeLinePayStatus(parsedPaymentConfig, await linePayStatusResponse.json()));
+
+          let resolvedPaymentConfig = parsedPaymentConfig;
+          if (linePayResult.status === 'fulfilled' && linePayResult.value.ok) {
+            try {
+              const linePayStatus = await linePayResult.value.json();
+              if (active) {
+                resolvedPaymentConfig = mergeLinePayStatus(parsedPaymentConfig, linePayStatus);
+              }
+            } catch {
+              /* 無法解析 LINE Pay 狀態時沿用設定檔值 */
+            }
+          }
+          if (active) {
+            setPaymentConfig(resolvedPaymentConfig);
           }
         }
       } catch (error) {
         console.error('載入預訂規則錯誤:', error);
       }
     };
-    loadReservationRules();
+    void loadReservationRules();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 商品配送方式（menu_items.delivery_type）：購物車含僅自取商品時不開放宅配，伺服器端也會擋
+  const [pickupOnlyMenuIds, setPickupOnlyMenuIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const loadDeliveryTypes = async () => {
+      try {
+        const response = await fetch('/api/menu');
+        if (!response.ok) return;
+        const result: { data?: { id: string; category?: string; delivery_type?: string }[] } = await response.json();
+        const ids = (result.data ?? [])
+          .filter((menuItem) => isPickupOnlyItem(menuItem.delivery_type, menuItem.category))
+          .map((menuItem) => menuItem.id);
+        setPickupOnlyMenuIds(new Set(ids));
+      } catch (error) {
+        console.error('載入商品配送方式錯誤:', error);
+      }
+    };
+    loadDeliveryTypes();
   }, []);
 
   const watchedDeliveryMethod = watch('delivery_method') as 'pickup' | 'delivery';
   const deliveryMethod = watchedDeliveryMethod || 'pickup';
+  // 自取與宅配的時段選項不同，切換取貨方式時清掉已選時段，避免帶著另一種方式的時段送單
+  useEffect(() => {
+    setValue('pickup_time', '');
+  }, [deliveryMethod, setValue]);
   const pickupAvailable = deliveryConfig?.pickup_available ?? true;
-  const deliveryAvailable = deliveryConfig?.delivery_available ?? true;
+  const pickupOnlyCartItems = items.filter((item) => pickupOnlyMenuIds.has(getMenuItemIdFromCartItemId(item.id)));
+  const deliveryBlockedByCart = pickupOnlyCartItems.length > 0;
+  const deliveryAvailable = (deliveryConfig?.delivery_available ?? true) && !deliveryBlockedByCart;
   const hasAvailableDeliveryMethod = pickupAvailable || deliveryAvailable;
   const bankTransferAvailable = paymentConfig?.bank_transfer ?? true;
   const watchedPickupDate = watch('pickup_date');
@@ -444,11 +480,9 @@ export default function CheckoutPage() {
       d.setDate(d.getDate() + i);
       const dateStr = formatLocalDateKey(d);
       const day = d.getDay();
-      let disabled = false;
-      let reason = '';
-      if (deliveryMethod === 'pickup' && closedDays.includes(day)) { disabled = true; reason = '公休'; }
-      // 宅配另有週日不配送的獨立限制（與門市公休 closed_days 疊加，非 business_hours 設定項目）
-      if (deliveryMethod === 'delivery' && (day === 0 || closedDays.includes(day))) { disabled = true; reason = '不配送'; }
+      const block = getDayBlock(dateStr, deliveryMethod, dayRules);
+      const reason = block ? DAY_BLOCK_LABEL[block] : lockedDates.includes(dateStr) ? '暫停預訂' : '';
+      const disabled = reason !== '';
       const [, mm, dd] = dateStr.split('-');
       dates.push({ date: dateStr, label: `${mm}/${dd}`, dayName: dayNames[day], disabled, reason });
     }
@@ -460,7 +494,14 @@ export default function CheckoutPage() {
         setValue('pickup_date', '');
       }
     }
-  }, [reservationRules, deliveryMethod, closedDays, setValue]);
+  }, [reservationRules, deliveryMethod, dayRules, lockedDates, setValue]);
+
+  // 換到沒有該時段的日期（例：週六選 12:00–13:00 後改平日）→ 清掉時段請客人重選
+  useEffect(() => {
+    if (deliveryMethod === 'pickup' && watchedPickupTime && !pickupSlotsFor(watchedPickupDate).includes(watchedPickupTime)) {
+      setValue('pickup_time', '');
+    }
+  }, [deliveryMethod, watchedPickupDate, watchedPickupTime, setValue]);
 
   const totalPrice = getTotalPrice();
 
@@ -474,8 +515,6 @@ export default function CheckoutPage() {
 
     const validationKey = `${method}:${dateStr}`;
     const requestId = ++validationRequestRef.current;
-    const date = new Date(dateStr);
-    const day = date.getDay();
 
     setIsDateValidationPending(true);
     setDateValidation(null);
@@ -488,12 +527,9 @@ export default function CheckoutPage() {
       setIsDateValidationPending(false);
     };
 
-    // 1. 星期限制
-    if (method === 'pickup') {
-      if (closedDays.includes(day)) { settle({ valid: false, reason: '該日為公休日，請選擇其他取貨日期' }); return; }
-    } else {
-      if (day === 0 || closedDays.includes(day)) { settle({ valid: false, reason: '宅配該日無法到貨，請選擇其他日期' }); return; }
-    }
+    // 1. 營業日限制
+    const block = getDayBlock(dateStr, method, dayRules);
+    if (block) { settle({ valid: false, reason: DAY_BLOCK_MESSAGE[block] }); return; }
 
     // 2. 產能與 API 驗證
     try {
@@ -514,7 +550,7 @@ export default function CheckoutPage() {
       console.error('驗證日期錯誤:', error);
       settle({ valid: false, reason: '目前無法驗證日期容量，請稍後再試' });
     }
-  }, [closedDays]);
+  }, [dayRules]);
 
   useEffect(() => {
     if (watchedPickupDate) {
@@ -556,21 +592,22 @@ export default function CheckoutPage() {
 
   // 提交訂單
   const onSubmit = async (data: CheckoutFormData) => {
+    setCheckoutMessage('');
     if (!hasAvailableDeliveryMethod) {
-      alert('目前未開放自取或宅配，請稍後再試。');
+      setCheckoutMessage('目前未開放自取或宅配，請稍後再試。');
       return;
     }
     if (data.delivery_method === 'pickup' && !pickupAvailable) {
-      alert('目前未開放門市自取，請改選宅配。');
+      setCheckoutMessage('目前未開放門市自取，請改選宅配。');
       return;
     }
     if (data.delivery_method === 'delivery' && !deliveryAvailable) {
-      alert('目前未開放宅配，請改選門市自取。');
+      setCheckoutMessage('目前未開放宅配，請改選門市自取。');
       return;
     }
 
     if (minOrderAmount > 0 && totalPrice < minOrderAmount) {
-      alert(`本店最低消費金額為 $${minOrderAmount}（目前小計 $${totalPrice}），請再加購後送出。`);
+      setCheckoutMessage(`本店最低消費金額為 $${minOrderAmount}（目前小計 $${totalPrice}），請再加購後送出。`);
       return;
     }
 
@@ -579,7 +616,7 @@ export default function CheckoutPage() {
     const isValidationStale = validatedDateKey !== currentValidationKey;
     const isDateInvalid = !dateValidation?.valid;
     if (isDateValidationPending || !currentValidationKey || isValidationStale || isDateInvalid) {
-      alert(dateValidation?.reason || '日期驗證尚未完成，請稍候再送出訂單');
+      setCheckoutMessage(dateValidation?.reason || '日期驗證尚未完成，請稍候再送出訂單');
       return;
     }
 
@@ -606,7 +643,7 @@ export default function CheckoutPage() {
       );
       const unavailableItem = availabilityChecks.find(Boolean);
       if (unavailableItem) {
-        alert(`商品「${unavailableItem.itemName}」目前無法預訂：${unavailableItem.reason}`);
+        setCheckoutMessage(`商品「${unavailableItem.itemName}」目前無法預訂：${unavailableItem.reason}`);
         return;
       }
 
@@ -685,9 +722,10 @@ export default function CheckoutPage() {
         msg += `訂單編號：${newOrderId}\n`;
         msg += `訂購人：${data.customer_name} (${data.phone})\n`;
         msg += `總金額：$${confirmedFinalPrice}\n`;
-        msg += `取貨日期：${data.pickup_date}\n`;
+        msg += `${data.delivery_method === 'delivery' ? '到貨日期' : '取貨日期'}：${data.pickup_date}\n`;
         if (data.delivery_method === 'delivery') {
           msg += `配送地址：${finalAddress}\n`;
+          msg += `到貨時段：${data.pickup_time}\n`;
         } else {
           msg += `取貨時間：${data.pickup_time}\n`;
         }
@@ -699,7 +737,6 @@ export default function CheckoutPage() {
 
         if (data.delivery_notes) msg += `\n備註：${data.delivery_notes}`;
 
-        let lineUrl = '';
         if (bankTransferAvailable) {
           msg += `\n\n付款方式：\n`;
           msg += `LINE Bank (${paymentConfig?.bank_code ?? '824'}) ${paymentConfig?.bank_name ?? '連線商業銀行'}\n`;
@@ -707,22 +744,24 @@ export default function CheckoutPage() {
           msg += `備註欄請填寫：${newOrderId}\n`;
           msg += `\n付款完成後請回傳「後五碼」\n`;
           msg += `   （轉帳通知中的後五碼數字）`;
-
-          const encodedMsg = encodeURIComponent(msg);
-          lineUrl = `https://line.me/R/oaMessage/@931cxefd/?text=${encodedMsg}`;
         }
+
+        // 參照 map.kiwimu.com/menu：oaMessage 連結會把訊息直接帶進 LINE@ 對話框，客人按送出即可
+        const lineUrl = `https://line.me/R/oaMessage/@931cxefd/?text=${encodeURIComponent(msg)}`;
 
         setOrderId(newOrderId);
         setConfirmedName(data.customer_name);
         setConfirmedAmount(confirmedFinalPrice);
         setSavedItems(nextSavedItems);
         setLinePayUrl(lineUrl);
+        setLineMessage(msg);
         persistPendingOrder({
           orderId: newOrderId,
           customerName: data.customer_name,
           amount: confirmedFinalPrice,
           items: nextSavedItems,
           linePayUrl: lineUrl,
+          lineMessage: msg,
           createdAt: new Date().toISOString(),
         });
         // 儲存姓名電話到 profile（登入用戶）
@@ -739,30 +778,49 @@ export default function CheckoutPage() {
         setOrderSuccess(true);
         clearCart();
 
-        trackShopEvent('purchase', {
-          transaction_id: newOrderId,
-          value: confirmedFinalPrice,
-          currency: 'TWD',
-          coupon: promoCode || undefined,
-          discount: discountAmount || undefined,
-          delivery_method: data.delivery_method,
-          payment_method: 'bank_transfer',
-          shipping: data.delivery_method === 'delivery' ? deliveryFee : 0,
-          items: items.map(item => ({
-            item_name: item.name,
-            item_id: item.id,
-            price: item.price,
-            quantity: item.quantity,
-            item_variant: item.variant_name || '單一規格',
-          })),
-        }, attribution);
+        // 這筆訂單建立後，使用者在下一畫面還能改選 LINE Pay 付款並跳到
+        // /order/success（那裡的 PurchaseTracker 也會送 purchase）。
+        // 用共用的 sessionStorage key 擋掉同一個 orderId 被算兩次。
+        if (!hasPurchaseBeenTracked(newOrderId)) {
+          const tracked = trackShopEvent('purchase', {
+            transaction_id: newOrderId,
+            value: confirmedFinalPrice,
+            currency: 'TWD',
+            coupon: promoCode || undefined,
+            discount: discountAmount || undefined,
+            delivery_method: data.delivery_method,
+            payment_method: 'bank_transfer',
+            shipping: data.delivery_method === 'delivery' ? deliveryFee : 0,
+            items: items.map(item => ({
+              item_name: item.name,
+              item_id: item.id,
+              price: item.price,
+              quantity: item.quantity,
+              item_variant: item.variant_name || '單一規格',
+            })),
+          }, attribution);
+          // 只有事件真的排進 dataLayer 才標記「追蹤過了」，避免沒送出卻被
+          // 永久標記，導致使用者之後改走 LINE Pay 時 /order/success 的
+          // PurchaseTracker 誤判「已經追蹤過」而整筆漏送。
+          if (tracked) {
+            markPurchaseTracked(newOrderId);
+          }
+        }
 
       } else {
-      alert(`訂單失敗：${result.message}`);
+        // HTTP 400＝驗證錯誤，訂單一定沒成立 → 維持「訂單失敗：」。
+        // 其他狀態（500：寫入結果不明／寫入前失敗）直接顯示 API 訊息，不加「失敗」前綴，
+        // 否則「尚未取得訂單確認…避免重複下單」會被讀成失敗而重複下單。
+        // 訊息缺漏時無法判斷是否已寫入，保守顯示「尚未取得訂單確認」。
+        setCheckoutMessage(
+          response.status === 400 && result.message
+            ? `訂單失敗：${result.message}`
+            : result.message || '尚未取得訂單確認，請先至會員中心或透過 LINE 確認是否成立，避免重複下單。'
+        );
       }
     } catch (error) {
       console.error('訂單錯誤:', error);
-      alert('系統錯誤，請重試');
+      setCheckoutMessage('尚未取得訂單確認，請先至會員中心或透過 LINE 確認是否成立，避免重複下單。');
     } finally {
       setIsSubmitting(false);
     }
@@ -770,8 +828,9 @@ export default function CheckoutPage() {
 
   // LINE Pay 付款跳轉
   const handleLinePayRedirect = async () => {
+    setCheckoutMessage('');
     if (!paymentConfig?.can_use_line_pay) {
-      alert('LINE Pay 尚未開放，請先使用銀行轉帳付款');
+      setCheckoutMessage('LINE Pay 尚未開放，請先使用銀行轉帳付款');
       return;
     }
 
@@ -786,13 +845,13 @@ export default function CheckoutPage() {
       if (data.success && data.paymentUrl) {
         window.location.href = data.paymentUrl;
       } else if (res.status === 409) {
-        alert('此訂單已付款，將為您跳轉至訂單完成頁。');
-        window.location.href = `/order/success?orderId=${orderId}`;
+        setCheckoutMessage('此訂單已付款，將為您跳轉至訂單完成頁。');
+        window.location.href = data.orderSuccessUrl || `/order/success?orderId=${orderId}`;
       } else {
-        alert(`LINE Pay 發起失敗：${data.message}`);
+        setCheckoutMessage(data.message || '目前無法連接 LINE Pay，請先確認原訂單及付款狀態，再重試或聯繫我們。');
       }
     } catch {
-      alert('LINE Pay 連線失敗，請改用轉帳付款');
+      setCheckoutMessage('目前無法連接 LINE Pay，請先確認原訂單及付款狀態，再重試或聯繫我們。');
     } finally {
       setIsLinePayLoading(false);
     }
@@ -870,6 +929,20 @@ export default function CheckoutPage() {
   }, [promoCode, totalPrice, setPromoCode, clearPromoCode]);
 
   // 成功畫面：顯示訂單資訊 + 手動前往 LINE 按鈕
+  // 一鍵：先把訂單資訊複製到剪貼簿，再跳到 LINE@（訊息會自動帶入；沒帶入時可直接貼上）
+  const handleLineHandoff = async () => {
+    if (!linePayUrl) return;
+    if (lineMessage && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(lineMessage);
+        setLineCopyState('copied');
+      } catch {
+        setLineCopyState('failed');
+      }
+    }
+    window.location.href = linePayUrl;
+  };
+
   if (orderSuccess) {
     return (
       <div className="min-h-screen bg-moon-black flex items-center justify-center p-4">
@@ -897,6 +970,27 @@ export default function CheckoutPage() {
             </div>
           </div>
 
+          {/* LINE@ 一鍵傳送訂單資訊（店家客服以 LINE@ 對話為準） */}
+          {linePayUrl && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleLineHandoff}
+                className="flex items-center justify-center gap-2 w-full bg-[#06C755] hover:bg-[#05b04b] text-white py-4 tracking-widest text-sm transition-colors"
+              >
+                一鍵複製訂單，傳到 LINE@
+              </button>
+              <p className="text-xs leading-relaxed text-moon-muted text-center">
+                {lineCopyState === 'copied'
+                  ? '訂單資訊已複製。若 LINE 對話框沒有自動帶入，長按輸入框貼上後送出即可。'
+                  : '會開啟月島甜點 LINE@，訂單資訊自動帶入對話框，按送出即完成，我們會在 LINE 確認訂單與付款。'}
+              </p>
+            </div>
+          )}
+
+          <p className="text-sm leading-relaxed text-moon-muted">訂單已建立。付款結果請以訂單狀態為準，重新開啟本頁可繼續付款。</p>
+          {checkoutMessage && <p role="alert" className="border border-red-400/30 p-3 text-sm leading-relaxed text-moon-text">{checkoutMessage}</p>}
+
           {/* LINE Pay 按鈕（由後台付款設定與公開狀態控制）*/}
           {paymentConfig?.can_use_line_pay && (
             <button
@@ -910,7 +1004,7 @@ export default function CheckoutPage() {
 
           {bankTransferAvailable && (
             <div className="border border-moon-border/20 p-4 space-y-2 bg-moon-dark/20">
-              <p className="text-xs text-moon-muted tracking-wider mb-2">— 或改用轉帳 —</p>
+              <p className="text-xs text-moon-muted tracking-wider mb-2">{paymentConfig?.can_use_line_pay ? '— 或改用轉帳 —' : '— 轉帳付款資訊 —'}</p>
               <p className="text-sm text-moon-text">LINE Bank（{paymentConfig?.bank_code ?? '824'}）{paymentConfig?.bank_name ?? '連線商業銀行'}</p>
               <p className="text-sm text-moon-text">帳號：{paymentConfig?.bank_account ?? '111007479473'}</p>
               <p className="text-xs text-moon-muted mt-2">
@@ -920,27 +1014,17 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          {/* LINE 訊息按鈕（轉帳用） */}
-          {bankTransferAvailable && linePayUrl && (
-            <a
-              href={linePayUrl}
-              className="flex items-center justify-center gap-2 w-full border border-[#00B900]/40 text-[#00B900] hover:bg-[#00B900]/10 py-3 tracking-widest text-sm transition-colors"
-            >
-              前往 LINE 回報轉帳 →
-            </a>
-          )}
-
-          <p className="text-center text-xs text-moon-muted/60">
-            訂單確認信已發送至您的信箱（若有填寫）
+          <p className="text-center text-xs text-moon-muted">
+            訂單通知使用您填寫的 Email。若未收到，請查看垃圾郵件或至會員中心確認。
           </p>
 
-          <Link href="/" className="block text-center text-xs text-moon-muted underline underline-offset-4">
+          <Link href="/" className="flex min-h-11 items-center justify-center text-center text-xs text-moon-muted underline underline-offset-4">
             返回首頁
           </Link>
 
           <Link
             href="/account"
-            className="block text-center text-xs text-moon-muted underline underline-offset-4 transition-colors hover:text-moon-accent"
+            className="flex min-h-11 items-center justify-center text-center text-xs text-moon-muted underline underline-offset-4 transition-colors hover:text-moon-accent"
           >
             前往會員中心
           </Link>
@@ -948,7 +1032,7 @@ export default function CheckoutPage() {
           <button
             type="button"
             onClick={clearPendingOrder}
-            className="block w-full text-center text-xs text-moon-muted underline underline-offset-4 transition-colors hover:text-moon-accent"
+            className="flex min-h-11 w-full items-center justify-center text-center text-xs text-moon-muted underline underline-offset-4 transition-colors hover:text-moon-accent"
           >
             建立新訂單
           </button>
@@ -975,7 +1059,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-moon-black py-8 sm:py-12 lg:py-16">
+    <div className="shop-checkout min-h-screen bg-moon-black py-8 sm:py-12 lg:py-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* 步驟引導 */}
         <div className="flex justify-center gap-4 sm:gap-8 mb-6 sm:mb-8">
@@ -1002,13 +1086,13 @@ export default function CheckoutPage() {
         <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
           {/* 左側：訂單總覽 */}
           <div>
-            <div className="border border-moon-border bg-moon-dark p-4 sm:p-6 lg:p-8 sticky top-24">
+            <div className="shop-order-summary border border-moon-border bg-moon-dark p-4 sm:p-6 lg:p-8 sticky top-24">
               <h2 className="brand-title text-lg sm:text-xl mb-6 sm:mb-8">訂單摘要</h2>
               {/* Product List */}
               <div className="space-y-4 mb-6">
                 {items.map((item) => (
                   <div key={item.id} className="flex gap-4 border-b border-moon-border pb-4 last:border-0">
-                    <div className="relative w-16 h-16 bg-moon-gray flex-shrink-0">
+                    <div className="relative w-16 h-16 bg-moon-gray shrink-0">
                       {item.image_url && <Image src={item.image_url} alt={item.name} fill sizes="64px" className="object-cover" />}
                     </div>
                     <div className="flex-1">
@@ -1039,7 +1123,7 @@ export default function CheckoutPage() {
 
           {/* 右側：表單 */}
           <div>
-            <form onSubmit={handleSubmit(onSubmit)} className="border border-moon-border bg-moon-dark p-4 sm:p-6 lg:p-8 space-y-6">
+            <form onSubmit={handleSubmit(onSubmit)} className="shop-checkout-form border border-moon-border bg-moon-dark p-4 sm:p-6 lg:p-8 space-y-6">
 
               {/* Promo Code */}
               <div className="space-y-2">
@@ -1048,14 +1132,14 @@ export default function CheckoutPage() {
                   <input
                     value={promoInput}
                     onChange={e => setPromoInput(e.target.value)}
-                    className="flex-1 bg-moon-black border border-moon-border px-3 py-2 text-moon-text text-sm focus:border-moon-accent outline-none placeholder:text-moon-muted"
+                    className="flex-1 bg-moon-black border border-moon-border px-3 py-2 text-moon-text text-sm focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                     placeholder="若有優惠碼請輸入"
                   />
                   <button
                     type="button"
                     onClick={handleValidatePromo}
                     disabled={promoLoading}
-                    className="px-4 bg-moon-gray text-white text-xs hover:bg-white hover:text-black transition-colors disabled:opacity-50"
+                    className="px-4 bg-moon-accent text-moon-black text-xs hover:opacity-90 transition-colors disabled:opacity-50"
                   >
                     {promoLoading ? '驗證中...' : '套用'}
                   </button>
@@ -1075,8 +1159,8 @@ export default function CheckoutPage() {
                     </button>
                   </div>
                 ) : null}
-                {promoMessage && <p className="text-xs text-green-400">{promoMessage}</p>}
-                {promoError && <p className="text-xs text-red-400">{promoError}</p>}
+                {promoMessage && <p className="text-xs shop-status-success">{promoMessage}</p>}
+                {promoError && <p role="alert" className="text-xs shop-status-error">{promoError}</p>}
               </div>
 
               {/* Personal Info */}
@@ -1106,6 +1190,7 @@ export default function CheckoutPage() {
                     {authStatus !== 'authenticated' ? (
                       <button
                         type="button"
+                        aria-label="重新確認會員登入狀態"
                         onClick={() => void resolveCheckoutSession()}
                         className="shrink-0 text-moon-accent transition-colors hover:text-moon-text"
                       >
@@ -1115,36 +1200,48 @@ export default function CheckoutPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs text-moon-muted block mb-1">姓名 <span className="text-moon-accent">*</span></label>
+                  <label htmlFor="checkout-customer_name" className="text-xs text-moon-muted block mb-1">姓名 <span className="text-moon-accent">*</span></label>
                   <input
+                    id="checkout-customer_name"
+                    autoComplete="name"
+                    aria-invalid={!!errors.customer_name}
+                    aria-describedby={errors.customer_name ? 'error-customer_name' : undefined}
                     {...register('customer_name', { required: '請填寫姓名' })}
                     placeholder="例：王小明"
-                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none placeholder:text-moon-muted"
+                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                   />
-                  {errors.customer_name && <p className="text-xs text-red-400 mt-1">{errors.customer_name.message}</p>}
+                  {errors.customer_name && <p id="error-customer_name" className="text-xs shop-status-error mt-1">{errors.customer_name.message}</p>}
                 </div>
                 <div>
-                  <label className="text-xs text-moon-muted block mb-1">電話 <span className="text-moon-accent">*</span></label>
+                  <label htmlFor="checkout-phone" className="text-xs text-moon-muted block mb-1">電話 <span className="text-moon-accent">*</span></label>
                   <input
                     type="tel"
+                    id="checkout-phone"
+                    autoComplete="tel"
+                    aria-invalid={!!errors.phone}
+                    aria-describedby={errors.phone ? 'error-phone' : undefined}
                     {...register('phone', { required: '請填寫聯絡電話' })}
                     placeholder="例：0912-345-678"
-                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none placeholder:text-moon-muted"
+                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                   />
-                  {errors.phone && <p className="text-xs text-red-400 mt-1">{errors.phone.message}</p>}
+                  {errors.phone && <p id="error-phone" className="text-xs shop-status-error mt-1">{errors.phone.message}</p>}
                 </div>
                 <div>
-                  <label className="text-xs text-moon-muted block mb-1">電子信箱 <span className="text-moon-accent">*</span></label>
+                  <label htmlFor="checkout-email" className="text-xs text-moon-muted block mb-1">電子信箱 <span className="text-moon-accent">*</span></label>
                   <input
                     type="email"
+                    id="checkout-email"
+                    autoComplete="email"
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? 'error-email' : undefined}
                     {...register('email', { required: '請填寫 Email' })}
                     placeholder="例：example@gmail.com"
-                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none placeholder:text-moon-muted"
+                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                   />
-                  <p className="text-[10px] text-moon-muted mt-1">
+                  <p className="text-xs text-moon-muted mt-1">
                     訂單確認與匯款資訊將寄至此信箱
                   </p>
-                  {errors.email && <p className="text-xs text-red-400 mt-1">{errors.email.message}</p>}
+                  {errors.email && <p id="error-email" className="text-xs shop-status-error mt-1">{errors.email.message}</p>}
                 </div>
               </div>
 
@@ -1156,17 +1253,22 @@ export default function CheckoutPage() {
                     <input type="radio" value="pickup" {...register('delivery_method')} disabled={!pickupAvailable} className="sr-only" />
                     <div className="text-xl mb-1">🏪</div>
                     <div className="text-xs">門市自取</div>
-                    {!pickupAvailable && <div className="mt-1 text-[10px] text-moon-muted">暫停開放</div>}
+                    {!pickupAvailable && <div className="mt-1 text-xs text-moon-muted">暫停開放</div>}
                   </label>
                   <label className={`border p-4 text-center transition-all ${!deliveryAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'delivery' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="delivery" {...register('delivery_method')} disabled={!deliveryAvailable} className="sr-only" />
                     <div className="text-xl mb-1">🚚</div>
                     <div className="text-xs">{`宅配 (+$${deliveryConfig?.delivery_fee ?? 150})`}</div>
-                    {!deliveryAvailable && <div className="mt-1 text-[10px] text-moon-muted">暫停開放</div>}
+                    {!deliveryAvailable && <div className="mt-1 text-xs text-moon-muted">{deliveryBlockedByCart ? '含僅自取商品' : '暫停開放'}</div>}
                   </label>
                 </div>
+                {deliveryBlockedByCart && (deliveryConfig?.delivery_available ?? true) && (
+                  <p className="text-xs text-moon-muted">
+                    {`「${pickupOnlyCartItems.map((item) => item.name).join('」、「')}」僅限門市自取，購物車有這些商品時無法宅配。`}
+                  </p>
+                )}
                 {!hasAvailableDeliveryMethod && (
-                  <p className="text-xs text-red-400">目前未開放自取或宅配，請稍後再試。</p>
+                  <p className="text-xs shop-status-error">目前未開放自取或宅配，請稍後再試。</p>
                 )}
               </div>
 
@@ -1175,10 +1277,10 @@ export default function CheckoutPage() {
                 <label className="text-xs text-moon-muted block">
                   {deliveryMethod === 'pickup' ? '取貨日期' : '期望到貨日期'} <span className="text-moon-accent">*</span>
                 </label>
-                <p className="text-[10px] text-moon-muted">
+                <p className="text-xs text-moon-muted">
                   {deliveryMethod === 'pickup'
-                    ? describeClosedDays(closedDays, '公休')
-                    : describeClosedDays(Array.from(new Set([...closedDays, 0])), '不配送')} • 需提前 {Math.max(0, Number(reservationRules?.min_advance_days ?? 3))} 天預訂
+                    ? describeClosedDays(dayRules.closed_days, '公休')
+                    : describeClosedDays(Array.from(new Set([...dayRules.closed_days, 0])), '不配送')} • 需提前 {Math.max(0, Number(reservationRules?.min_advance_days ?? 3))} 天預訂
                 </p>
 
                 {/* 隱藏 input 用於 react-hook-form 驗證 */}
@@ -1209,21 +1311,21 @@ export default function CheckoutPage() {
                             : 'border-moon-border text-moon-text hover:border-moon-accent hover:text-moon-accent'
                         }`}
                     >
-                      <span className="text-[10px] opacity-70">{dayName}</span>
+                      <span className="text-xs opacity-70">{dayName}</span>
                       <span className="font-light">{label}</span>
+                      {disabled && <span className="text-[10px]">{reason}</span>}
                     </button>
                   ))}
                 </div>
 
                 {watchedPickupDate && <p className="text-xs text-moon-accent">已選：{watchedPickupDate}</p>}
-                {errors.pickup_date && <p className="text-xs text-red-400">{errors.pickup_date.message}</p>}
-                {dateValidation && !dateValidation.valid && <p className="text-xs text-red-400">{dateValidation.reason}</p>}
+                {errors.pickup_date && <p className="text-xs shop-status-error">{errors.pickup_date.message}</p>}
+                {dateValidation && !dateValidation.valid && <p className="text-xs shop-status-error">{dateValidation.reason}</p>}
 
-                {deliveryMethod === 'pickup' && (
-                  <div>
-                    <label className="text-xs text-moon-muted block mb-1">取貨時段 <span className="text-moon-accent">*</span></label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {PICKUP_TIME_SLOTS.map(slot => (
+                <div>
+                    <label className="text-xs text-moon-muted block mb-1">{deliveryMethod === 'pickup' ? '取貨時段' : '到貨時段'} <span className="text-moon-accent">*</span></label>
+                    <div className={`grid gap-2 ${deliveryMethod === 'pickup' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                      {(deliveryMethod === 'pickup' ? pickupSlotsFor(watchedPickupDate) : DELIVERY_TIME_SLOTS).map(slot => (
                         <button
                           key={slot}
                           type="button"
@@ -1237,10 +1339,12 @@ export default function CheckoutPage() {
                         </button>
                       ))}
                     </div>
-                    <input type="hidden" {...register('pickup_time', { required: deliveryMethod === 'pickup' ? '請選擇時段' : false })} />
-                    {errors.pickup_time && <p className="text-xs text-red-400 mt-1">{errors.pickup_time.message}</p>}
+                    {deliveryMethod === 'delivery' && (
+                      <p className="text-xs text-moon-muted mt-2">※ 無法指定確切到貨時間，實際以貨運司機配送為主。</p>
+                    )}
+                    <input type="hidden" {...register('pickup_time', { required: '請選擇時段' })} />
+                    {errors.pickup_time && <p className="text-xs shop-status-error mt-1">{errors.pickup_time.message}</p>}
                   </div>
-                )}
               </div>
 
               {/* Address Section */}
@@ -1254,7 +1358,7 @@ export default function CheckoutPage() {
                     <MapPin className="text-moon-accent mt-1" size={16} />
                     <div>
                       <p className="text-moon-text text-sm">月島甜點店</p>
-                      <p className="text-moon-muted text-xs">台南市安南區本原街一段97巷</p>
+                      <p className="text-moon-muted text-xs">台南市安南區本原街一段97巷168號</p>
                     </div>
                   </div>
                 ) : (
@@ -1268,37 +1372,37 @@ export default function CheckoutPage() {
                             setSelectedCity(e.target.value);
                             setValue('delivery_district', '', { shouldDirty: true, shouldValidate: true });
                           }}
-                          className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none"
+                          className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden"
                         >
                           <option value="">請選擇縣市</option>
                           {TAIWAN_CITIES.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
                         </select>
-                        {errors.delivery_city && <p className="text-xs text-red-400 mt-1">{errors.delivery_city.message}</p>}
+                        {errors.delivery_city && <p className="text-xs shop-status-error mt-1">{errors.delivery_city.message}</p>}
                       </div>
                       <div>
                         <select
                           {...deliveryDistrictField}
-                          className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none"
+                          className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden"
                         >
                           <option value="">請選擇區域</option>
                           {districts.map(d => <option key={d} value={d}>{d}</option>)}
                         </select>
-                        {errors.delivery_district && <p className="text-xs text-red-400 mt-1">{errors.delivery_district.message}</p>}
+                        {errors.delivery_district && <p className="text-xs shop-status-error mt-1">{errors.delivery_district.message}</p>}
                       </div>
                     </div>
                     <div>
                       <input
                         {...register('delivery_address_detail', { required: deliveryMethod === 'delivery' ? '請輸入詳細地址' : false })}
                         placeholder="例：中正路 123 號"
-                        className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none placeholder:text-moon-muted"
+                        className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                       />
-                      {errors.delivery_address_detail && <p className="text-xs text-red-400 mt-1">{errors.delivery_address_detail.message}</p>}
+                      {errors.delivery_address_detail && <p className="text-xs shop-status-error mt-1">{errors.delivery_address_detail.message}</p>}
                     </div>
                     <textarea
                       {...register('delivery_notes')}
                       placeholder="備註 (選填)"
                       rows={2}
-                      className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-none"
+                      className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden"
                     />
                   </div>
                 )}
@@ -1310,10 +1414,13 @@ export default function CheckoutPage() {
                 <span>我願意接收月島甜點的優惠與新品資訊（可隨時退訂）</span>
               </label>
 
+              {checkoutMessage && <p role="alert" className="border border-red-400/30 p-3 text-sm leading-relaxed text-moon-text">{checkoutMessage}</p>}
+
               <button
                 type="submit"
+                aria-busy={isSubmitting || isDateValidationPending}
                 disabled={isSubmitting || isDateValidationPending || isSelectedDateInvalid || !hasAvailableDeliveryMethod}
-                className="w-full bg-moon-accent text-moon-black py-4 text-sm tracking-widest hover:bg-moon-text transition-colors disabled:opacity-50"
+                className="w-full shop-cta py-4 text-sm tracking-widest transition-colors disabled:opacity-50"
               >
                 {isSubmitting
                   ? '處理中，請稍候...'
