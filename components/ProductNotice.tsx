@@ -4,10 +4,10 @@
  *   1. 預購前置天數（吃 lead_time_days，無值則不顯示該句）
  *   2. 急件/客製導客到門市或官方 LINE（全站固定顯示）
  *   3. 保存方式、成分、過敏原請私訊 LINE 詢問（暫行；商品資料補齊後可移除，全站固定顯示）
- * LINE 連結沿用 repo 既有值（components/Footer.tsx、app/order/cancel、app/order/error、app/refund 皆使用同一組 @931cxefd 帳號連結）。
+ * LINE 連結沿用 repo 既有值（components/Footer.tsx、app/order/cancel、app/order/error、app/refund 皆使用同一組 @kiwimu 帳號連結）。
  */
 
-const OFFICIAL_LINE_URL = 'https://line.me/R/ti/p/@931cxefd';
+const OFFICIAL_LINE_URL = 'https://line.me/R/ti/p/%40kiwimu';
 // 保存方式／成分／過敏原目前沒有放在商品資料裡，統一請客人私訊 LINE（同一個官方帳號的短連結，與 /faq、/shipping、/terms 一致）。
 const LINE_INQUIRY_URL = 'https://lin.ee/MndRHE2';
 

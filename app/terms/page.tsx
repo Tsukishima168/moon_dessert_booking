@@ -48,7 +48,7 @@ const SECTIONS: TermsSection[] = [
   },
   {
     title: '聯絡我們',
-    body: '訂購、取貨、付款或網站使用有疑問，請透過 LINE 官方帳號 @931cxefd 聯繫月島甜點。',
+    body: '訂購、取貨、付款或網站使用有疑問，請透過 LINE 官方帳號 @kiwimu 聯繫月島甜點。',
   },
 ];
 

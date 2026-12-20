@@ -142,7 +142,7 @@ export async function sendCustomerEmail(data: {
     </div>
     <div style="margin-top:24px;">
       <a href="https://shop.kiwimu.com/account" style="background:#1f3527;color:#f5f0e8;padding:14px 20px;text-decoration:none;border-radius:12px;font-weight:600;display:inline-block;">前往會員中心</a>
-      <p style="font-size:14px;color:#5f6856;">有訂單或取貨問題，請透過 <a href="https://line.me/R/ti/p/@931cxefd" style="color:#1f3527;">LINE 官方帳號</a> 聯繫我們。</p>
+      <p style="font-size:14px;color:#5f6856;">有訂單或取貨問題，請透過 <a href="https://line.me/R/ti/p/%40kiwimu" style="color:#1f3527;">LINE 官方帳號</a> 聯繫我們。</p>
     </div>
     <p style="font-size:12px;color:#5f6856;border-top:1px solid #d8d7c4;padding-top:16px;margin-top:32px;">月島甜點 · shop.kiwimu.com</p>
   </div>

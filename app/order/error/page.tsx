@@ -47,7 +47,7 @@ function ErrorContent() {
             返回結帳頁
           </Link>
           <a
-            href="https://line.me/R/ti/p/@931cxefd"
+            href="https://line.me/R/ti/p/%40kiwimu"
             className="flex items-center justify-center text-center text-xs text-[#00B900] border border-[#00B900]/30 py-3 hover:bg-[#00B900]/10 transition-colors"
           >
             聯繫月島甜點

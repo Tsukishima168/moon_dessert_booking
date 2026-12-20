@@ -135,7 +135,7 @@ export default async function ProductPage({ params }: ProductPageParams) {
       answer: [
         item.storage_info ? `保存方式：${item.storage_info}。` : null,
         item.allergens && item.allergens.length > 0 ? `已知過敏原：${item.allergens.join('、')}。` : null,
-        '若需進一步確認過敏原、客製或取貨異動，請加 LINE 官方帳號 @931cxefd 詢問；退換貨規則請參閱本站「退換貨說明」頁。',
+        '若需進一步確認過敏原、客製或取貨異動，請加 LINE 官方帳號 @kiwimu 詢問；退換貨規則請參閱本站「退換貨說明」頁。',
       ]
         .filter(Boolean)
         .join(''),
@@ -380,12 +380,12 @@ export default async function ProductPage({ params }: ProductPageParams) {
               <Link href="/refund" className="underline hover:text-moon-accent">退換貨說明</Link>
               <Link href="/faq" className="underline hover:text-moon-accent">全部常見問題</Link>
               <a
-                href="https://line.me/R/ti/p/@931cxefd"
+                href="https://line.me/R/ti/p/%40kiwimu"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline hover:text-moon-accent"
               >
-                LINE@ @931cxefd 詢問
+                LINE@ @kiwimu 詢問
               </a>
             </p>
           </div>

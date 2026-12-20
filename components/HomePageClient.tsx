@@ -312,7 +312,7 @@ export default function HomePageClient({
             );
           })}</div>
         )}
-        {menuItems.length === 0 && <div className="shop-no-results"><p>目前沒有可預訂的甜點。</p><a href="https://line.me/R/ti/p/@931cxefd" target="_blank" rel="noopener noreferrer">詢問月島甜點</a></div>}
+        {menuItems.length === 0 && <div className="shop-no-results"><p>目前沒有可預訂的甜點。</p><a href="https://line.me/R/ti/p/%40kiwimu" target="_blank" rel="noopener noreferrer">詢問月島甜點</a></div>}
       </section>
 
       <section className="shop-order-guide"><div className="shop-container">

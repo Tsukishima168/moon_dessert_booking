@@ -879,3 +879,13 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   assert.match(bulk, /bulk-1000/);
   console.log('PASS Map + Shop: admin scope, source filter, CSV, status, Taipei rollover, pickup reminder settings, retries and channel isolation.');
 }
+
+{
+  const checkout = readFileSync(resolve(root, 'app/checkout/page.tsx'), 'utf8');
+  const link = checkout.match(/const lineUrl = `(https:\/\/line\.me\/R\/oaMessage\/[^`]+)`/);
+  assert.ok(link, 'checkout must open the official LINE conversation');
+  const message = '【測試】蛋糕 & 茶 + 1\n備註 #1';
+  const url = new URL(link[1].replace('${encodeURIComponent(msg)}', encodeURIComponent(message)));
+  assert.equal(decodeURIComponent(url.pathname), '/R/oaMessage/@kiwimu/');
+  assert.equal(decodeURIComponent(url.search.slice(1)), message);
+}
