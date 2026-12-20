@@ -281,8 +281,14 @@ assert.equal(days.getDayBlock('2027-02-07', 'pickup', dayRules), null);
 assert.equal(days.getDayBlock('2027-02-07', 'delivery', dayRules), 'no_delivery'); // 週日宅配
 assert.deepEqual([...days.parseBusinessDayRules(null).closed_days], [1]);
 assert.deepEqual([...days.parseBusinessDayRules({ closed_days: [] }).closed_days], []);
-assert.equal(days.pickupSlotsFor('2027-02-08').includes('12:00-13:00'), false); // 平日 13:00 開門
+assert.equal(days.pickupSlotsFor('2027-02-08').includes('11:00-12:00'), false); // 平日 13:00 開門
+assert.equal(days.pickupSlotsFor('2027-02-08').includes('12:00-13:00'), false);
+assert.equal(days.pickupSlotsFor('2027-02-08').includes('18:00-19:00'), false);
+assert.equal(days.pickupSlotsFor('2027-02-06').includes('11:00-12:00'), true);  // 週六 11:00–19:00
 assert.equal(days.pickupSlotsFor('2027-02-06').includes('12:00-13:00'), true);
+assert.equal(days.pickupSlotsFor('2027-02-06').includes('18:00-19:00'), true);
+assert.equal(days.pickupSlotsFor('2027-02-07').includes('11:00-12:00'), true);  // 週日 11:00–18:00
+assert.equal(days.pickupSlotsFor('2027-02-07').includes('18:00-19:00'), false);
 const dateInput = days.parseDateListInput('2027-02-08， 2027-2-9、2027-02-31 2027-02-08');
 assert.deepEqual([...dateInput.dates], ['2027-02-08']);
 assert.deepEqual([...dateInput.invalid], ['2027-2-9', '2027-02-31']);

@@ -76,13 +76,17 @@ export const DAY_BLOCK_MESSAGE: Record<DayBlock, string> = {
   no_delivery: '宅配該日無法到貨，請選擇其他日期',
 }
 
-const PICKUP_TIME_SLOTS = ['12:00-13:00', '13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00']
+const WEEKDAY_PICKUP_SLOTS = ['13:00-14:00', '14:00-15:00', '15:00-16:00', '16:00-17:00', '17:00-18:00']
+const SUNDAY_PICKUP_SLOTS = ['11:00-12:00', '12:00-13:00', ...WEEKDAY_PICKUP_SLOTS]
+const SATURDAY_PICKUP_SLOTS = [...SUNDAY_PICKUP_SLOTS, '18:00-19:00']
 
-/** 平日 13:00 才開門，12:00–13:00 只在週六、週日提供。 */
+/** 依公告營業時間提供自取時段：平日 13:00–18:00、週六 11:00–19:00、週日 11:00–18:00。 */
 export function pickupSlotsFor(dateKey: string | undefined): string[] {
-  if (!isDateKey(dateKey)) return PICKUP_TIME_SLOTS
+  if (!isDateKey(dateKey)) return SATURDAY_PICKUP_SLOTS
   const weekday = weekdayOf(dateKey)
-  return weekday === 0 || weekday === 6 ? PICKUP_TIME_SLOTS : PICKUP_TIME_SLOTS.slice(1)
+  if (weekday === 6) return SATURDAY_PICKUP_SLOTS
+  if (weekday === 0) return SUNDAY_PICKUP_SLOTS
+  return WEEKDAY_PICKUP_SLOTS
 }
 
 /** 後台日期欄位：接受逗號、頓號、空白分隔；寫錯的日期要回報，不能默默失效。 */
