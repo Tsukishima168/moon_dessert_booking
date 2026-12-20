@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextRequest, NextResponse } from 'next/server';
 import { isSameOriginMutation } from '@/src/lib/request-origin';
-import { appendSharedCookies, readAuthCookies, toSharedCookies } from '@/src/lib/shared-auth-cookies';
+import { appendSharedCookies, expireSupabaseCookies, readAuthCookies, toSharedCookies } from '@/src/lib/shared-auth-cookies';
 
 /**
  * POST /api/auth/set-session
@@ -54,22 +54,11 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
     if (!isSameOriginMutation(request)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const response = NextResponse.json({ success: true });
-    const hostname = request.nextUrl.hostname;
-    const shouldShareAcrossSubdomains =
-        hostname === 'kiwimu.com' || hostname.endsWith('.kiwimu.com');
-
-    const cookieOptions = {
-        path: '/',
-        maxAge: 0,
-        ...(shouldShareAcrossSubdomains ? { domain: '.kiwimu.com' } : {}),
-    };
-
-    request.cookies
-        .getAll()
-        .filter(({ name }) => name.startsWith('sb-'))
-        .forEach(({ name }) => {
-            response.cookies.set(name, '', cookieOptions);
-        });
-
+    // 讀原始 Cookie 標頭：框架逐筆解碼會丟掉切在 %XX 中間的分段，那些 cookie 就清不掉
+    appendSharedCookies(
+        response.headers,
+        expireSupabaseCookies(request.headers.get('cookie')),
+        request.nextUrl
+    );
     return response;
 }

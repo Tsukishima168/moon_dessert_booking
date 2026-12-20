@@ -195,6 +195,29 @@ sessionResult = { data: { user: { id: 'fixture' }, session: {} }, error: null };
 assert.equal((await sessions.POST(request('/api/auth/set-session', 'POST', { access_token: 'fixture', refresh_token: 'fixture' }))).status, 200);
 assert.equal((await sessions.DELETE(request('/api/auth/set-session', 'DELETE', {}, null))).status, 403);
 
+// 登出：從原始 Cookie 標頭清掉所有 sb-*。分段切在 %XX 中間時，框架逐筆解碼會直接丟掉，不能靠 request.cookies。
+{
+  const rawCookie = 'sb-fixture-auth-token=chunks:2; sb-fixture-auth-token.0=abc%E0; sb-fixture-auth-token.1=%A4def; sb-fixture-auth-token-code-verifier=v; sb-other=1; theme=dark; cart=%7B%7D';
+  const logout = new Request('https://shop.kiwimu.com/api/auth/set-session', {
+    method: 'DELETE', headers: { origin: 'https://shop.kiwimu.com', cookie: rawCookie },
+  });
+  logout.nextUrl = new URL(logout.url);
+  const decodable = {};
+  for (const part of rawCookie.split('; ')) {
+    const [name, value] = [part.slice(0, part.indexOf('=')), part.slice(part.indexOf('=') + 1)];
+    try { decodable[name] = decodeURIComponent(value); } catch { /* Next 會丟掉這筆 */ }
+  }
+  logout.cookies = { get: name => decodable[name] ? { value: decodable[name] } : undefined,
+    getAll: () => Object.entries(decodable).map(([name, value]) => ({ name, value })) };
+  const logoutResponse = await sessions.DELETE(logout);
+  assert.equal(logoutResponse.status, 200);
+  const cleared = logoutResponse.headers.getSetCookie();
+  assert.deepEqual(cleared.map(line => line.split('=')[0]).sort(), [
+    'sb-fixture-auth-token', 'sb-fixture-auth-token-code-verifier', 'sb-fixture-auth-token.0', 'sb-fixture-auth-token.1', 'sb-other',
+  ]);
+  assert.ok(cleared.every(line => /Max-Age=0/.test(line) && /Domain=\.kiwimu\.com/.test(line)));
+}
+
 const { releasePromoUsage } = load('src/lib/promo-usage.ts');
 let count = 1, updates = 0;
 const promoDb = { from: () => ({

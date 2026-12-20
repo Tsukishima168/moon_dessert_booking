@@ -58,6 +58,13 @@ export function readAuthCookies(header: string | null): CookieValue[] {
   return result;
 }
 
+/** 登出用：原始標頭裡所有 sb-* cookie（主、分段、code-verifier、其他）一律清掉；不經解碼，壞掉的分段也不漏。 */
+export function expireSupabaseCookies(header: string | null): CookieWrite[] {
+  return [...parseRaw(header).keys()]
+    .filter(name => name.startsWith('sb-'))
+    .map(name => ({ name, value: '', maxAge: 0 }));
+}
+
 /** 切在完整字元上，每一段都能單獨解碼。 */
 function splitEncoded(value: string): string[] {
   const chunks: string[] = [];
