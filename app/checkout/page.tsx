@@ -1134,7 +1134,7 @@ export default function CheckoutPage() {
                 <div className="flex justify-between text-moon-muted text-sm"><span>小計</span><span>${totalPrice}</span></div>
                 {totalPrice < minOrderAmount && (
                   <p role="status" className="text-sm text-moon-accent">
-                    最低消費 ${minOrderAmount}，還差 ${minOrderAmount - totalPrice}。<a className="underline" href="/">繼續選購</a>
+                    最低消費 ${minOrderAmount}，還差 ${minOrderAmount - totalPrice}。<Link className="underline" href="/">繼續選購</Link>
                   </p>
                 )}
                 {discountAmount > 0 && (
