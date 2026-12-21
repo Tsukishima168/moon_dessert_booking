@@ -149,6 +149,7 @@ const paymentStubs = {
   '@/app/api/admin/_utils/ensureAdmin': { ensureAdmin: async () => false },
   '@/src/services/settings.service': { getPaymentSettings: async () => ({}), canUseLinePay: () => true },
   '@/src/lib/site-url': { getPublicSiteUrl: () => 'https://shop.kiwimu.com' },
+  '@/lib/notifications': { sendDiscordNotify: async () => true },
   '@/lib/linepay': { getLinePayClient: () => ({
     requestPayment: async payload => { providerCalls++; assert.equal(payload.amount, 99); return { returnCode: '0000', info: { transactionId: 'fixture-transaction', paymentUrl: { web: 'https://example.invalid/payment' } } }; },
     confirmPayment: async () => { providerCalls++; throw new Error('This control must not confirm payment'); },
@@ -262,7 +263,7 @@ const serviceDb = {
 const serviceStubs = {
   'next/server': { after() { throw new Error('No request context in fixture'); } },
   '@/lib/supabase-admin': { createAdminClient: () => serviceDb },
-  '@/src/repositories/order.repository': { insertOrder: async payload => {
+  '@/src/repositories/order.repository': { findRecentDuplicateOrder: async () => null, insertOrder: async payload => {
     persisted = payload;
     if (insertMode === 'unknown') throw new Error('Lost acknowledgment');
     if (insertMode === 'rejected') throw { code: 'P0001' };
@@ -290,6 +291,26 @@ insertMode = 'success';
 assert.equal((await service.createOrder(orderInput, 'fixture-owner')).finalPrice, 89);
 assert.equal(released, 1);
 assert.equal(persisted.user_id, 'fixture-owner');
+
+// 連點、逾時重送：10 分鐘內完全相同的待付款單直接沿用，不得再寫第二張、不得預扣優惠碼。
+{
+  let dupInserted = 0, dupLookup = null;
+  const releasedBefore = released;
+  const dupService = load('src/services/order.service.ts', { ...serviceStubs,
+    '@/src/repositories/order.repository': {
+      findRecentDuplicateOrder: async payload => { dupLookup = payload; return { order_id: 'ORD-EXISTING', final_price: 89 }; },
+      insertOrder: async payload => { dupInserted++; return payload; },
+    },
+  });
+  const dup = await dupService.createOrder(orderInput, null);
+  assert.equal(dup.orderId, 'ORD-EXISTING');
+  assert.equal(dup.finalPrice, 89);
+  assert.equal(dupInserted, 0);
+  assert.equal(dupLookup.phone, orderInput.phone);
+  assert.equal(dupLookup.status, 'pending');
+  assert.equal(released, releasedBefore);
+  console.log('PASS duplicate submission reuses the pending order.');
+}
 
 // 營業日規則：加休 ＞ 特別開店日（僅自取） ＞ 每週公休。2027-02-01、02-08、02-15 都是週一。
 const days = load('src/lib/business-days.ts');
@@ -351,7 +372,7 @@ const zeroPriceDb = { ...serviceDb, from: table => {
 } };
 const zeroService = load('src/services/order.service.ts', { ...serviceStubs,
   '@/lib/supabase-admin': { createAdminClient: () => zeroPriceDb },
-  '@/src/repositories/order.repository': { insertOrder: async payload => { zeroPersisted++; return payload; } },
+  '@/src/repositories/order.repository': { findRecentDuplicateOrder: async () => null, insertOrder: async payload => { zeroPersisted++; return payload; } },
 });
 await assert.rejects(
   zeroService.createOrder({ ...orderInput, promo_code: undefined, items: [{ id: 'menu-variant', name: 'fixture-drink', quantity: 1, price: 0 }], total_price: 0 }, null),
@@ -372,7 +393,7 @@ const drinkDb = { ...serviceDb, from: table => {
 } };
 const drinkService = load('src/services/order.service.ts', { ...serviceStubs,
   '@/lib/supabase-admin': { createAdminClient: () => drinkDb },
-  '@/src/repositories/order.repository': { insertOrder: async payload => { drinkPersisted++; return payload; } },
+  '@/src/repositories/order.repository': { findRecentDuplicateOrder: async () => null, insertOrder: async payload => { drinkPersisted++; return payload; } },
 });
 await assert.rejects(
   drinkService.createOrder({ ...orderInput, promo_code: undefined, items: [{ id: 'menu-variant', name: 'fixture-latte', quantity: 1, price: 150 }], total_price: 150 }, null),
@@ -783,6 +804,7 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
       '@/lib/linepay': { getLinePayClient: () => ({ confirmPayment: async () => (
         { returnCode: '0000', info: { transactionId: 'tx', orderId: 'PAY' } }) }) },
       '@/src/services/order-status-side-effects.service': { runOrderStatusSideEffects: async () => {} },
+      '@/lib/notifications': { sendDiscordNotify: async () => true },
     }, env);
     await confirmRoute.GET(request('/api/payment/linepay/confirm?orderId=PAY&transactionId=tx', 'GET'));
     assert.equal(paid.status, 'paid');
@@ -790,6 +812,29 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
     assert.equal(paid.status, 'paid');
     rows.splice(rows.indexOf(paid), 1);
     console.log('PASS LINE Pay payment invalidates an open admin page.');
+  }
+  // LINE Pay 已扣款但訂單沒更新成已付款：要發 Discord 對帳警示，帶訂單與交易編號。
+  {
+    const pending = { checkout_site: 'shop', order_id: 'PAYFAIL', status: 'pending', linepay_transaction_id: 'tx2',
+      final_price: 99, total_price: 99, items: [], pickup_time: '2026-12-26 14:00', customer_name: '測試' };
+    const row = { select: () => row, eq: () => row,
+      single: async () => ({ data: pending, error: null }), maybeSingle: async () => ({ data: null, error: { message: 'db down' } }) };
+    const alerts = [];
+    const failRoute = load('app/api/payment/linepay/confirm/route.ts', {
+      'next/server': next,
+      '@/lib/supabase-admin': { createAdminClient: () => ({ from: () => ({ ...row, update: () => row }) }) },
+      '@/src/lib/site-url': { getPublicSiteUrl: () => 'https://shop.kiwimu.com' },
+      '@/lib/linepay': { getLinePayClient: () => ({ confirmPayment: async () => (
+        { returnCode: '0000', info: { transactionId: 'tx2', orderId: 'PAYFAIL' } }) }) },
+      '@/src/services/order-status-side-effects.service': { runOrderStatusSideEffects: async () => { throw new Error('must not run'); } },
+      '@/lib/notifications': { sendDiscordNotify: async message => { alerts.push(message); return true; } },
+    }, env);
+    const res = await failRoute.GET(request('/api/payment/linepay/confirm?orderId=PAYFAIL&transactionId=tx2', 'GET'));
+    assert.match(res.headers.get('location') || '', /order_update_failed/);
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /PAYFAIL/);
+    assert.match(alerts[0], /tx2/);
+    console.log('PASS LINE Pay charged-but-not-recorded sends a reconciliation alert.');
   }
   // 地圖未改過的 13:00 是系統預填，不能寫成約定時間。
   {
