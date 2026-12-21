@@ -116,6 +116,8 @@ export default function CheckoutPage() {
     normalizePrices,
   } = useCartStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // 同步鎖：表單驗證是非同步的，手機連點兩下時 isSubmitting 還沒更新，兩次都會進 onSubmit。
+  const submitLockRef = useRef(false);
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [orderId, setOrderId] = useState('');
@@ -604,6 +606,16 @@ export default function CheckoutPage() {
 
   // 提交訂單
   const onSubmit = async (data: CheckoutFormData) => {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
+    try {
+      await submitOrder(data);
+    } finally {
+      submitLockRef.current = false;
+    }
+  };
+
+  const submitOrder = async (data: CheckoutFormData) => {
     setCheckoutMessage('');
     if (!hasAvailableDeliveryMethod) {
       setCheckoutMessage('目前未開放自取或宅配，請稍後再試。');

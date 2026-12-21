@@ -13,6 +13,7 @@ import { SHOP_CHECKOUT_SITE } from '@/src/lib/order-scope';
 import { getPublicSiteUrl } from '@/src/lib/site-url';
 import { runOrderStatusSideEffects } from '@/src/services/order-status-side-effects.service';
 import { buildOrderSuccessPath } from '@/src/lib/order-success-token';
+import { sendDiscordNotify } from '@/lib/notifications';
 
 export async function GET(request: NextRequest) {
   if (!process.env.LINEPAY_CHANNEL_ID || !process.env.LINEPAY_CHANNEL_SECRET) {
@@ -134,6 +135,14 @@ export async function GET(request: NextRequest) {
         `[LINE Pay confirm] DB 更新失敗或未命中資料列，transactionId=${transactionId} orderId=${orderId}`,
         updateErr
       );
+      // LINE Pay 已確認扣款，但訂單沒改成已付款：客人錢已付、後台仍顯示待付款，要人工對帳。
+      try {
+        await sendDiscordNotify(
+          `⚠️ LINE Pay 已扣款但訂單狀態沒更新，請人工對帳\n訂單：${orderId}\nLINE Pay 交易：${transactionId}\n請到 LINE Pay 商家後台確認款項，再到後台把訂單改成已付款。`
+        );
+      } catch (alertError) {
+        console.error('[LINE Pay confirm] 對帳警示送出失敗:', alertError);
+      }
       return NextResponse.redirect(`${siteUrl}/order/error?reason=order_update_failed`);
     }
 

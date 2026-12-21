@@ -3,7 +3,7 @@ import { isOrderablePrice, isStoreOnlyCategory } from '@/lib/orderable'
 import { isPickupOnlyItem } from '@/lib/delivery-type'
 import { createAdminClient } from '@/lib/supabase-admin'
 import type { OrderItem, PromoCodeValidation } from '@/lib/supabase'
-import { insertOrder } from '@/src/repositories/order.repository'
+import { findRecentDuplicateOrder, insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
 import { after } from 'next/server'
 import { DAY_BLOCK_MESSAGE, DELIVERY_TIME_SLOTS, getDayBlock, isDateKey, pickupSlotsFor } from '@/src/lib/business-days'
@@ -526,6 +526,13 @@ export async function createOrder(
     user_id: authUserId,
     status: 'pending',
   } as const
+
+  // 連點兩下、逾時後重送：10 分鐘內完全相同且仍待付款的單直接沿用，不再建第二張、不再重發通知。
+  const duplicate = await findRecentDuplicateOrder(orderData)
+  if (duplicate) {
+    console.warn('[order] 重複送單，沿用既有訂單:', duplicate.order_id)
+    return { orderId: duplicate.order_id, finalPrice: duplicate.final_price }
+  }
 
   // ── 寫入邊界：從 insertOrder 被呼叫起，任何失敗都不能斷言「訂單沒成立」 ──
   // RPC 可能已提交、只是回應失敗；唯一能確定「沒寫入」的是 P0001（函式內 raise exception，交易已回滾）。
