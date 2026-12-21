@@ -77,6 +77,57 @@ export interface InsertOrderPayload {
   status: string
 }
 
+/** jsonb 會重排物件鍵的順序，比對品項前先把鍵排序 */
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(',')}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/** 同一位客人短時間內重送同一張單時，沿用既有訂單的時間窗（毫秒） */
+export const DUPLICATE_ORDER_WINDOW_MS = 10 * 60 * 1000
+
+/**
+ * 找 10 分鐘內同電話、同取貨時間、同取貨方式、同金額、同品項、仍待付款的商城訂單。
+ * 用來擋連點、逾時重送造成的重複訂單（重複會多發 Discord 與確認信）。
+ * 查詢失敗回傳 null，由呼叫端照常建單，不能因為防重複而擋住正常下單。
+ */
+export async function findRecentDuplicateOrder(
+  payload: Pick<InsertOrderPayload, 'phone' | 'pickup_time' | 'delivery_method' | 'final_price' | 'checkout_site' | 'items'>
+): Promise<{ order_id: string; final_price: number } | null> {
+  try {
+    const adminClient = createAdminClient()
+    const since = new Date(Date.now() - DUPLICATE_ORDER_WINDOW_MS).toISOString()
+    const { data, error } = await adminClient
+      .from('orders')
+      .select('order_id, final_price, items')
+      .eq('checkout_site', payload.checkout_site)
+      .eq('phone', payload.phone)
+      .eq('pickup_time', payload.pickup_time)
+      .eq('delivery_method', payload.delivery_method)
+      .eq('final_price', payload.final_price)
+      .eq('status', 'pending')
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(5)
+    if (error || !data) {
+      if (error) console.error('重複訂單查詢失敗（照常建單）:', error)
+      return null
+    }
+    const wanted = stableStringify(payload.items)
+    const match = data.find((row) => stableStringify(row.items) === wanted)
+    return match ? { order_id: String(match.order_id), final_price: Number(match.final_price) } : null
+  } catch (error) {
+    console.error('重複訂單查詢失敗（照常建單）:', error)
+    return null
+  }
+}
+
 /**
  * 將訂單資料寫入 orders 資料表（使用 admin client 繞過 RLS）
  * @param payload - 完整的訂單欄位
