@@ -78,6 +78,15 @@ window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
       if (/(?:^|; )kw_internal=1(?:;|$)/.test(document.cookie)) window.gtag('set', { traffic_type: 'internal' });
     } catch (e) {}
     window.gtag('config', ${JSON.stringify(GA_ID)}, config);
+    if (window.location.pathname === '/') {
+      var entry = new URLSearchParams(window.__SHOP_INITIAL_SEARCH__ || window.location.search);
+      if (entry.get('utm_medium') === 'qr' && entry.get('utm_source') === 'takeout_bag') {
+        window.gtag('event', 'entrance_scan', {
+          site_id: 'shop', entrance_source: 'takeout_bag', entrance_medium: 'qr',
+          entrance_campaign: entry.get('utm_campaign') || undefined
+        });
+      }
+    }
   }
 
   function buildPageLocation() {

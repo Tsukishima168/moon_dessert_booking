@@ -912,3 +912,33 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   assert.equal(decodeURIComponent(url.pathname), '/R/oaMessage/@kiwimu/');
   assert.equal(decodeURIComponent(url.search.slice(1)), message);
 }
+
+// A drawer is temporary UI. Existing persisted carts still keep products and promos.
+{
+  const storage = new Map([['dessert-cart-storage', {
+    version: 0, state: { items: [{ id: 'sample', price: 200, quantity: 2 }], isOpen: true, promoCode: 'TEST', discountAmount: 25 },
+  }]]);
+  const { persist } = nativeRequire('zustand/middleware');
+  const { useCartStore } = load('store/cartStore.ts', {
+    zustand: nativeRequire('zustand'),
+    'zustand/middleware': { persist: (fn, options) => persist(fn, {
+      ...options, storage: { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) },
+    }) },
+  });
+  assert.equal(useCartStore.getState().isOpen, false);
+  assert.equal(useCartStore.getState().getFinalPrice(), 375);
+  useCartStore.getState().openCart();
+  assert.equal(useCartStore.getState().isOpen, true);
+  assert.equal('isOpen' in storage.get('dessert-cart-storage').state, false);
+  assert.equal(storage.get('dessert-cart-storage').state.items.length, 1);
+  console.log('PASS cart contents and discounts survive without restoring an open drawer');
+}
+{
+  const { buildGaBootstrapScript } = load('lib/ga-hosts.ts');
+  for (const [path, medium, expected] of [['/', 'qr', 1], ['/', 'social', 0], ['/checkout', 'qr', 0]]) {
+    const window = { location: new URL('https://shop.kiwimu.com' + path + '?utm_source=takeout_bag&utm_medium=' + medium) };
+    vm.runInNewContext(buildGaBootstrapScript(true), { window, URL, URLSearchParams, document: { cookie: '' } });
+    assert.equal(window.dataLayer.filter(c => c[1] === 'entrance_scan').length, expected);
+  }
+  console.log('PASS takeout QR attribution excludes other media and checkout');
+}

@@ -995,12 +995,12 @@ export default function CheckoutPage() {
               <p className="text-xs leading-relaxed text-moon-muted text-center">
                 {lineCopyState === 'copied'
                   ? '訂單資訊已複製。若 LINE 對話框沒有自動帶入，長按輸入框貼上後送出即可。'
-                  : '會開啟月島甜點 LINE@，訂單資訊自動帶入對話框，按送出即完成，我們會在 LINE 確認訂單與付款。'}
+                  : '會開啟月島甜點 LINE@，訂單資訊自動帶入對話框，請按送出，讓店員收到訊息。付款狀態請查看原訂單。'}
               </p>
             </div>
           )}
 
-          <p className="text-sm leading-relaxed text-moon-muted">訂單已建立。付款結果請以訂單狀態為準，重新開啟本頁可繼續付款。</p>
+          <p className="text-sm leading-relaxed text-moon-muted">請先確認原訂單的付款狀態。尚未付款時，可在這裡繼續付款，無須重新下單。</p>
           {checkoutMessage && <p role="alert" className="border border-red-400/30 p-3 text-sm leading-relaxed text-moon-text">{checkoutMessage}</p>}
 
           {/* LINE Pay 按鈕（由後台付款設定與公開狀態控制）*/}
@@ -1120,6 +1120,11 @@ export default function CheckoutPage() {
               {/* Totals */}
               <div className="space-y-2 pt-4 border-t border-moon-border">
                 <div className="flex justify-between text-moon-muted text-sm"><span>小計</span><span>${totalPrice}</span></div>
+                {totalPrice < minOrderAmount && (
+                  <p role="status" className="text-sm text-moon-accent">
+                    最低消費 ${minOrderAmount}，還差 ${minOrderAmount - totalPrice}。<a className="underline" href="/">繼續選購</a>
+                  </p>
+                )}
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-moon-accent text-sm"><span>折扣</span><span>-${discountAmount}</span></div>
                 )}

@@ -62,13 +62,13 @@ const UNIVERSE_SITES: ReadonlyArray<{
   origin: string;
 }> = [
   { id: 'kiwimu', label: 'MBTI', descriptor: '人格測驗', origin: 'https://kiwimu.com/' },
-  { id: 'passport', label: 'Passport', descriptor: '會員護照', origin: 'https://passport.kiwimu.com/' },
-  { id: 'map', label: 'Map', descriptor: '島嶼地圖', origin: 'https://map.kiwimu.com/' },
-  { id: 'gacha', label: 'Gacha', descriptor: '遊戲中心', origin: 'https://gacha.kiwimu.com/' },
-  { id: 'shop', label: 'Shop', descriptor: '甜點預訂', origin: 'https://map.kiwimu.com/menu' },
+  { id: 'map', label: 'Map', descriptor: '逛月島', origin: 'https://map.kiwimu.com/' },
+  { id: 'shop', label: 'Shop', descriptor: '直接購買', origin: 'https://shop.kiwimu.com/' },
+  { id: 'gacha', label: 'Gacha', descriptor: '扭蛋遊戲', origin: 'https://gacha.kiwimu.com/' },
+  { id: 'passport', label: 'Passport', descriptor: '我的護照', origin: 'https://passport.kiwimu.com/' },
 ];
 
-const MOBILE_MORE_SITES = new Set<KiwimuUniverseSiteId>(['map', 'gacha']);
+const MOBILE_MORE_SITES = new Set<KiwimuUniverseSiteId>(['gacha']);
 const FOREST_EXHIBITION_URL = 'https://canopy.kiwimu.com/';
 const FOREST_EXHIBITION_LABEL = '森林展覽：島嶼之上｜臺灣森林冠層（另開分頁）';
 const FROM_PARAM_PATTERN = /^[a-z0-9_]+$/;
@@ -276,7 +276,7 @@ export const KiwimuUniverseRail: React.FC<KiwimuUniverseRailProps> = ({
       {inPanel ? <span className="ku-universe-rail__hint">臺灣森林冠層・另開分頁</span> : null}
     </a>;
 
-  // On phones map and gacha live inside "更多": the button names the current site so the
+  // On phones gacha lives inside "更多": the button names the current site so the
   // visitor still knows where they are.
   const currentMeta = UNIVERSE_SITES.find((site) => site.id === currentSite);
   const moreHoldsCurrent = MOBILE_MORE_SITES.has(currentSite) && Boolean(currentMeta);
@@ -292,10 +292,10 @@ export const KiwimuUniverseRail: React.FC<KiwimuUniverseRailProps> = ({
         {forestLink()}
         <button ref={moreRef} type="button"
           className={`ku-universe-rail__more${moreHoldsCurrent ? ' is-current' : ''}`}
-          aria-label={moreHoldsCurrent && currentMeta ? `更多站點，目前在${currentMeta.descriptor}` : undefined}
+          aria-label={moreHoldsCurrent && currentMeta ? `更多站點，目前在${currentMeta.descriptor}` : '更多站點'}
           aria-expanded={moreOpen} aria-controls={moreOpen ? panelId : undefined}
           onClick={() => { if (moreOpen) closeMenu(); else { measureMenu(); setMoreOpen(true); } }}>
-          {moreHoldsCurrent && currentMeta ? currentMeta.descriptor : '更多'} <span aria-hidden="true">{moreOpen ? '−' : '＋'}</span>
+          <span className="ku-more-label">{moreHoldsCurrent && currentMeta ? currentMeta.descriptor : '更多'}</span> <span aria-hidden="true">{moreOpen ? '−' : '＋'}</span>
         </button>
       </nav>
       {moreOpen ? <nav id={panelId} className="ku-universe-rail__more-panel" aria-label="更多站點與森林展覽" style={{ maxHeight: menuHeight }}>

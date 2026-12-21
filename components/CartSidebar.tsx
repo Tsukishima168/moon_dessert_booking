@@ -108,6 +108,7 @@ export default function CartSidebar() {
 
   // 免運門檻（讀公開業務設定，串接後台「配送與取貨」）。
   // 宅配總開關關閉時門檻視為 0（不顯示「再買 $N 享免運」）：結帳頁宅配是「暫停開放」，免運提示只會誤導。
+  const [minimum, setMinimum] = useState(0);
   const [freeShipThreshold, setFreeShipThreshold] = useState(0);
   useEffect(() => {
     let active = true;
@@ -115,6 +116,10 @@ export default function CartSidebar() {
       .then((r) => (r.ok ? r.json() : null))
       .then((s: unknown) => {
         if (!active || !isRecord(s)) return;
+        const rules = s.order_rules;
+        if (isRecord(rules) && typeof rules.minimum_order_amount === 'number') {
+          setMinimum(rules.minimum_order_amount);
+        }
         const ds = s.delivery_settings;
         const t =
           isDeliveryAvailableInSettings(s) &&
@@ -281,6 +286,11 @@ export default function CartSidebar() {
 
               {/* 底部結帳區 */}
               <div className="border-t border-moon-border p-4 sm:p-8 bg-moon-dark">
+                {totalPrice < minimum && (
+                  <p role="status" className="text-sm text-moon-accent">
+                    最低消費 ${minimum}，還差 ${minimum - totalPrice}。請繼續選購。
+                  </p>
+                )}
                 {/* 免運進度（讀後台配送設定）*/}
                 {freeShipThreshold > 0 && (
                   <div className="mb-4">

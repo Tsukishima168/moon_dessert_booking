@@ -148,7 +148,18 @@ export const useCartStore = create<CartState>()(
       },
     }),
     {
-      name: 'dessert-cart-storage', // localStorage key
+      name: 'dessert-cart-storage',
+      partialize: ({ items, promoCode, discountAmount }) => ({ items, promoCode, discountAmount }),
+      // Older snapshots also persisted the open drawer. Never restore it over checkout.
+      merge: (saved, current) => {
+        const data = saved as Partial<CartState> | undefined;
+        return {
+          ...current,
+          items: Array.isArray(data?.items) ? data.items : [],
+          promoCode: typeof data?.promoCode === 'string' ? data.promoCode : null,
+          discountAmount: typeof data?.discountAmount === 'number' ? data.discountAmount : 0,
+        };
+      },
     }
   )
 );
