@@ -173,7 +173,10 @@ export default function CheckoutPage() {
   const [authMessage, setAuthMessage] = useState('');
   const [authLoginBusy, setAuthLoginBusy] = useState(false);
 
-  const restorePendingOrder = useCallback(() => {
+  // 購物車裡有新東西＝客人要下新單：留在結帳表單，上一筆改用提示列查看，不能蓋掉表單。
+  const [previousOrderId, setPreviousOrderId] = useState('');
+
+  const restorePendingOrder = useCallback((force = false) => {
     if (typeof window === 'undefined') return false;
 
     try {
@@ -185,6 +188,10 @@ export default function CheckoutPage() {
       const isExpired = !Number.isFinite(createdAt) || Date.now() - createdAt > PENDING_ORDER_TTL_MS;
       if (!pending?.orderId || isExpired) {
         window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+        return false;
+      }
+      if (!force && useCartStore.getState().items.length > 0) {
+        setPreviousOrderId(pending.orderId);
         return false;
       }
 
@@ -211,6 +218,7 @@ export default function CheckoutPage() {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
     }
+    setPreviousOrderId('');
     setCheckoutMessage('');
     setOrderSuccess(false);
     setOrderId('');
@@ -1107,6 +1115,19 @@ export default function CheckoutPage() {
           填寫訂單
         </h1>
 
+        {previousOrderId && (
+          <p className="mb-8 border border-moon-border bg-moon-dark/40 p-4 text-center text-sm text-moon-text">
+            你有一筆剛送出的訂單 {previousOrderId}，這裡填的是另一張新訂單。
+            <button
+              type="button"
+              onClick={() => restorePendingOrder(true)}
+              className="ml-2 min-h-11 underline underline-offset-4 text-moon-accent"
+            >
+              查看上一筆訂單
+            </button>
+          </p>
+        )}
+
         <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
           {/* 左側：訂單總覽 */}
           <div>
@@ -1427,14 +1448,19 @@ export default function CheckoutPage() {
                       />
                       {errors.delivery_address_detail && <p className="text-xs shop-status-error mt-1">{errors.delivery_address_detail.message}</p>}
                     </div>
-                    <textarea
-                      {...register('delivery_notes')}
-                      placeholder="備註 (選填)"
-                      rows={2}
-                      className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden"
-                    />
                   </div>
                 )}
+                <label className="block space-y-2">
+                  <span className="text-xs text-moon-muted">訂單備註（選填）</span>
+                  <textarea
+                    {...register('delivery_notes', { maxLength: { value: 300, message: '備註請控制在 300 字以內' } })}
+                    placeholder="例：由家人代領"
+                    rows={2}
+                    maxLength={300}
+                    className="w-full bg-moon-black border border-moon-border px-3 py-2 text-moon-text focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
+                  />
+                  <span className="block text-xs text-moon-muted">過敏或客製需求，請先用 LINE 或電話跟店員確認。</span>
+                </label>
               </div>
 
               {/* 行銷 opt-in（可隨時退訂）*/}

@@ -85,7 +85,7 @@ const structuredData = {
       hasMap: 'https://maps.google.com/?cid=8615751481764511188',
       sameAs: [
         'https://www.instagram.com/moon_moon_dessert/',
-        'https://lin.ee/MndRHE2',
+        'https://line.me/R/ti/p/@kiwimu',
       ],
       acceptsReservations: true,
     },

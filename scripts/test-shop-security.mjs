@@ -848,7 +848,12 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
     const base = { checkoutSite: 'map', orderId: 'T', pickupTime: '2026-12-20 13:00' };
     await notify.sendPickupReminderEmail({ ...base, to: 'guest@example.invalid' });
     await notify.sendPickupReminderDiscord({ ...base, customerName: '測試', items: [] });
-    assert.doesNotMatch(sent.at(-1).payload.html, /13:00/);
+    const reminder = sent.at(-1).payload.html;
+    assert.match(reminder, /<strong>2026-12-20（時間以 LINE 與門市約定為準）<\/strong>/);
+    assert.match(reminder, /本原街一段97巷168號/);
+    assert.match(reminder, /06-247-5468/);
+    // 門市營業時間會寫 13:00–18:00，除此之外不能出現 13:00。
+    assert.doesNotMatch(reminder.replace('週二至五 13:00–18:00', ''), /13:00/);
     assert.doesNotMatch(discord.at(-1), /13:00/);
     assert.match(discord.at(-1), /試算表/);
     sent.length = before[0]; discord.length = before[1];
@@ -986,4 +991,75 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
     assert.equal(window.dataLayer.filter(c => c[1] === 'entrance_scan').length, expected);
   }
   console.log('PASS takeout QR attribution excludes other media and checkout');
+}
+
+// 日期查詢：公休與額滿要在選日期時就擋下，且不對外透露當天訂單數。
+{
+  const { DAY_BLOCK_MESSAGE } = load('src/lib/business-days.ts');
+  let rules = { closed_days: [1], special_closures: ['2027-01-21'], special_openings: ['2027-02-08'] };
+  let settingsError = null, count = 0, rangeError = null;
+  const calls = [];
+  const day = date => ({ date, current_count: count, capacity_limit: 5, available: count < 5, reason: `(${count}/5)` });
+  const products = load('src/services/product.service.ts', {
+    '@/src/services/settings.service': { getBusinessHours: async () => { if (settingsError) throw settingsError; return rules; } },
+    '@/src/repositories/product.repository': {
+      checkDailyCapacity: async date => { calls.push(date); return day(date); },
+      validateReservationDate: async () => ({ valid: true, reason: '', days_diff: 5 }),
+      findAvailableDates: async (from, to) => {
+        if (rangeError) throw rangeError;
+        const out = [];
+        for (let t = Date.parse(from); t <= Date.parse(to); t += 86400000) {
+          const { date, available, reason, current_count } = day(new Date(t).toISOString().slice(0, 10));
+          out.push({ date, available, reason, type: available ? undefined : 'capacity', current_count, limit_count: 5 });
+        }
+        return out;
+      },
+    },
+  });
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(await products.getAvailableCapacity('2027-01-04')), { date: '2027-01-04', available: false, reason: DAY_BLOCK_MESSAGE.closed_weekday });
+  assert.equal((await products.getAvailableCapacity('2027-01-21')).reason, DAY_BLOCK_MESSAGE.special_closure);
+  assert.equal(calls.length, 0);
+  assert.equal((await products.getAvailableCapacity('2027-02-08')).available, true);
+  count = 5;
+  const full = plain(await products.getAvailableCapacity('2027-01-05'));
+  assert.deepEqual(full, { date: '2027-01-05', available: false, reason: '當日接單已滿，請選擇其他日期' });
+  count = 0;
+  for (rangeError of [null, new Error('fixture')]) {
+    const range = plain(await products.getAvailableDateRange('2027-01-03', '2027-01-05'));
+    assert.deepEqual(range.map(d => d.available), [true, false, true]);
+    assert.doesNotMatch(JSON.stringify(range), /count|\/5/);
+  }
+  settingsError = new Error('fixture');
+  assert.equal((await products.getAvailableCapacity('2027-01-04')).available, true);
+  // 計數一定要用伺服器身分，訪客身分會被 RLS 擋成 0 筆。
+  const repo = load('src/repositories/product.repository.ts', {
+    '@/lib/supabase-server': { createClient: async () => { throw new Error('visitor client must not count orders'); } },
+    '@/lib/supabase-admin': { createAdminClient: () => ({ rpc: async () => ({ data: [day('2027-01-05')], error: null }) }) },
+  });
+  assert.equal((await repo.checkDailyCapacity('2027-01-05', 'pickup')).available, true);
+  console.log('PASS closed and full days are blocked at date lookup without exposing order counts.');
+}
+// 結帳頁：購物車有新商品時不能被上一筆訂單蓋掉；自取也能填備註。
+{
+  const page = readFileSync(resolve(root, 'app/checkout/page.tsx'), 'utf8');
+  const start = page.indexOf('  const restorePendingOrder =');
+  const script = ts.transpileModule(page.slice(start, page.indexOf('  const clearPendingOrder =', start)) + '\nrestorePendingOrder;', {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const key = page.match(/PENDING_ORDER_STORAGE_KEY = '([^']+)'/)[1];
+  const pending = JSON.stringify({ orderId: 'ORD-OLD', customerName: 'x', amount: 1, items: [{ name: 'a', quantity: 1, price: 1 }],
+    linePayUrl: '', lineMessage: '', createdAt: new Date().toISOString() });
+  for (const [cart, force, shown] of [[[], false, true], [[{ id: 'new' }], false, false], [[{ id: 'new' }], true, true]]) {
+    const seen = {};
+    const context = { useCallback: fn => fn, console: quiet, Date, JSON, PENDING_ORDER_STORAGE_KEY: key,
+      useCartStore: { getState: () => ({ items: cart }) }, window: { localStorage: { getItem: () => pending, removeItem() {} } } };
+    for (const name of page.match(/\bset[A-Z]\w+(?=\()/g)) context[name] = value => { seen[name] = value; };
+    for (const name of page.match(/\bPENDING_[A-Z_]+/g)) if (!(name in context)) context[name] = 24 * 3600000;
+    assert.equal(vm.runInNewContext(script, context)(force), shown);
+    assert.equal(seen.setOrderSuccess === true, shown);
+    if (!shown) assert.equal(seen.setPreviousOrderId, 'ORD-OLD');
+  }
+  assert.equal(page.match(/register\('delivery_notes'/g).length, 1);
+  assert.ok(page.indexOf("register('delivery_notes'") > page.indexOf("register('delivery_address_detail'"));
+  console.log('PASS a new cart is not hidden by the previous order.');
 }

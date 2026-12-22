@@ -28,7 +28,7 @@ const SECTIONS: TermsSection[] = [
   },
   {
     title: '商品與價格',
-    body: '可訂購品項、規格與價格請查看商品頁及結帳明細。保存方式、成分與過敏原，或有客製需求，請私訊 LINE（https://lin.ee/MndRHE2）詢問；若商品未開放預訂，也請先透過 LINE 確認。',
+    body: '可訂購品項、規格與價格請查看商品頁及結帳明細。保存方式、成分與過敏原，或有客製需求，請私訊 LINE（https://line.me/R/ti/p/@kiwimu）詢問；若商品未開放預訂，也請先透過 LINE 確認。',
   },
   {
     title: '付款與訂單確認',

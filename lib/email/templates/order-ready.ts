@@ -1,4 +1,5 @@
 import { escapeEmailText } from '../html';
+import { pickupLocationHtml } from '@/src/lib/store-contact';
 
 interface OrderReadyParams {
   customerName: string;
@@ -52,6 +53,8 @@ export function orderReadyTemplate({ customerName, orderNumber, pickupTime, item
       </thead>
       <tbody>${itemRows}</tbody>
     </table>
+
+    ${pickupLocationHtml}
 
     <p style="font-size:14px;color:#5f6856;margin:0 0 8px;">期待在店裡見到您！🍰</p>
 

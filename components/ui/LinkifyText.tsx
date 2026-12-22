@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 
 // 把純文字裡的 http(s) 網址變成可點擊的站外連結（另開分頁）。
 // 給「文案存成字串」的頁面（FAQ、服務條款）用：字串本身仍是純文字，可同時進 JSON-LD，不必改成 JSX。
-// 網址在全形標點、括號或空白處結束，例如「…（https://lin.ee/MndRHE2）詢問」只會連到網址本身。
+// 網址在全形標點、括號或空白處結束，例如「…（https://line.me/R/ti/p/@kiwimu）詢問」只會連到網址本身。
 const URL_PATTERN = /(https?:\/\/[^\s，。；：、（）()]+)/g;
 
 export default function LinkifyText({ text }: { text: string }) {
