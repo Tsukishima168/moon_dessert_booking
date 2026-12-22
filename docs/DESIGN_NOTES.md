@@ -69,7 +69,7 @@ Penso 已選定 Map／Passport／Gacha 的深綠、奶油白、柔金方向；Sh
 | `moon-gray` | 次層底、hover 底 | `#304F2F` | `#F0E8DE` |
 | `moon-border` | 邊線 | `#50654D` | `#D8D7C4` |
 | `moon-text` | 主要文字 | `#F0ECE1` | `#1F2F1F` |
-| `moon-muted` | 次要文字 | `#D7DDD0` | `#5F6856` |
+| `moon-muted` | 次要文字 | `#D7DDD0` | `#505948` |
 | `moon-accent` | 最大反差色（反白按鈕、強調邊框） | `#F5F0E8` | `#1F2F1F` |
 | `moon-gold` | 金色點綴 | `#D7C678` 柔金 | `#795B23` 深咖啡金 |
 

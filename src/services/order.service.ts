@@ -16,6 +16,7 @@ import {
 } from '@/src/lib/menu-availability'
 import { getDeliverySettings, getOrderRules, getBusinessHours } from '@/src/services/settings.service'
 import { sanitizeOrderAttribution, clampAttributionField } from '@/src/lib/attribution'
+import { formatPrice } from '@/lib/format-price'
 import { validateCheckoutPromo, reserveCheckoutPromo, releaseCheckoutPromo, PromotionUnavailableError } from '@/src/services/promo-checkout.service'
 
 export interface CreateOrderInput {
@@ -430,7 +431,7 @@ export async function createOrder(
 
   if (orderRules.minimum_order_amount > 0 && subtotal < orderRules.minimum_order_amount) {
     throw new OrderValidationError(
-      `本店最低消費金額為 $${orderRules.minimum_order_amount}`
+      `本店最低消費金額為 ${formatPrice(orderRules.minimum_order_amount)}`
     )
   }
 

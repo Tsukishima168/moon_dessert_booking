@@ -9,6 +9,7 @@ import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
 import { getOrderableVariants, isStoreOnlyCategory } from '@/lib/orderable';
 import { getDeliveryTypeLabel, isPickupOnlyItem } from '@/lib/delivery-type';
+import { formatPrice } from '@/lib/format-price';
 
 interface ProductListItemProps {
   item: MenuItemWithVariants;
@@ -102,7 +103,7 @@ export default function ProductListItem({ item, displayOnly = false, deliveryAva
                 {item.description}
               </p>
             )}
-            <p className="shop-mobile-price">{isDisplayOnly ? (variants.length > 0 ? `NT$ ${Math.min(...variants.map(v => v.price)).toLocaleString('zh-TW')}・門市供應` : '門市供應') : <>NT$ {variants.length > 0 ? Math.min(...variants.map(v => v.price)).toLocaleString('zh-TW') : item.price.toLocaleString('zh-TW')}{variants.length > 1 ? ' 起' : ''}</>}</p>
+            <p className="shop-mobile-price">{isDisplayOnly ? (variants.length > 0 ? `${formatPrice(Math.min(...variants.map(v => v.price)))}・門市供應` : '門市供應') : <>{formatPrice(variants.length > 0 ? Math.min(...variants.map(v => v.price)) : item.price)}{variants.length > 1 ? ' 起' : ''}</>}</p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -170,7 +171,7 @@ export default function ProductListItem({ item, displayOnly = false, deliveryAva
 
           {/* 僅門市供應提示（例如飲料） */}
           {isDisplayOnly && (
-            <p className="text-xs text-moon-muted/80 italic mb-4">
+            <p className="text-xs text-moon-muted italic mb-4">
               此品項目前僅於月島甜點店內提供，暫不開放線上預訂。
             </p>
           )}
@@ -196,7 +197,7 @@ export default function ProductListItem({ item, displayOnly = false, deliveryAva
                     `}
                   >
                     <div>{variant.variant_name}</div>
-                    <div className="font-light text-xs">${variant.price}</div>
+                    <div className="font-light text-xs">{formatPrice(variant.price)}</div>
                   </button>
                 ))}
               </div>
@@ -234,7 +235,7 @@ export default function ProductListItem({ item, displayOnly = false, deliveryAva
                   : 'shop-cta'
                   }`}
               >
-                {added ? '✓ 已加入購物車' : `加入購物車 $${selectedVariant?.price ? selectedVariant.price * quantity : ''}`}
+                {added ? '✓ 已加入購物車' : `加入購物車 ${selectedVariant?.price ? formatPrice(selectedVariant.price * quantity) : ''}`}
               </button>
             </div>
           )}

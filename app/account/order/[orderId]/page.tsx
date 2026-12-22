@@ -12,6 +12,7 @@ import { ProfileCard } from '@/components/shared/profile-card';
 import { Button } from '@/components/ui/button';
 import { mergeLinePayStatus, parsePaymentConfig, type PaymentConfig } from '@/src/lib/payment-config';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
+import { formatPrice } from '@/lib/format-price';
 
 interface OrderItem {
   id: string;
@@ -269,7 +270,7 @@ export default function OrderDetailPage() {
                   <p className="mt-2 text-sm text-moon-muted">備註: {order.delivery_notes}</p>
                 )}
                 {order.delivery_fee ? (
-                  <p className="mt-2 text-sm text-moon-accent">配送費: ${order.delivery_fee.toFixed(0)}</p>
+                  <p className="mt-2 text-sm text-moon-accent">配送費: {formatPrice(order.delivery_fee)}</p>
                 ) : null}
               </div>
             </div>
@@ -295,7 +296,7 @@ export default function OrderDetailPage() {
                     <p className="text-sm text-moon-muted">規格: {item.variant_name}</p>
                   )}
                   <p className="mt-1 text-sm text-moon-muted">
-                    數量: <span className="font-semibold">{item.quantity}</span> × ${item.price.toFixed(0)} = ${(item.price * item.quantity).toFixed(0)}
+                    數量: <span className="font-semibold">{item.quantity}</span> × {formatPrice(item.price)} = {formatPrice(item.price * item.quantity)}
                   </p>
                 </div>
               </div>
@@ -313,7 +314,7 @@ export default function OrderDetailPage() {
           <div className="space-y-2 text-lg">
             <div className="flex justify-between text-moon-muted">
               <span>商品小計</span>
-              <span>${itemsSubtotal.toFixed(0)}</span>
+              <span>{formatPrice(itemsSubtotal)}</span>
             </div>
 
             {order.discount_amount && order.discount_amount > 0 && (
@@ -325,7 +326,7 @@ export default function OrderDetailPage() {
                 )}
                 <div className="flex justify-between text-green-600 font-semibold">
                   <span>優惠折扣</span>
-                  <span>-${order.discount_amount.toFixed(0)}</span>
+                  <span>-{formatPrice(order.discount_amount)}</span>
                 </div>
               </>
             )}
@@ -333,13 +334,13 @@ export default function OrderDetailPage() {
             {order.delivery_method === 'delivery' && order.delivery_fee && order.delivery_fee > 0 && (
             <div className="flex justify-between text-moon-muted">
                 <span>配送費</span>
-                <span>+${order.delivery_fee.toFixed(0)}</span>
+                <span>+{formatPrice(order.delivery_fee)}</span>
               </div>
             )}
 
             <div className="mt-4 flex justify-between border-t border-moon-border pt-2 text-2xl font-bold text-moon-accent">
               <span>總金額</span>
-              <span>${order.final_price.toFixed(0)}</span>
+              <span>{formatPrice(order.final_price)}</span>
             </div>
           </div>
 

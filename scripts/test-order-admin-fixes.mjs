@@ -398,4 +398,83 @@ await test('客戶分析標明僅計算商城訂單', async () => {
   assert.match(page.html(), /僅計算商城訂單/);
 });
 
+// ── 客人端畫面：日期區、灰字對比、金額格式 ────────────────
+const source = file => readFileSync(resolve(root, file), 'utf8');
+await test('結帳日期區：沒有內層捲動；不能選的日期看得清楚也分得出來', () => {
+  const checkout = source('app/checkout/page.tsx');
+  const grid = checkout.slice(checkout.indexOf('grid grid-cols-5'), checkout.indexOf('已選：'));
+  assert.doesNotMatch(grid, /max-h-|overflow-y/, '日期不該被切在內層捲動區');
+  assert.doesNotMatch(grid, /text-\[\d+px\]|text-moon-muted\/|opacity-30/, '原因字太小或太淡');
+  assert.match(grid, /border-dashed[^']*cursor-not-allowed/);
+  assert.match(grid, /disabled \? '[^']*line-through/);
+  assert.match(grid, /text-xs">\{reason\}/);
+});
+await test('淺色底的次要文字對比至少 4.5；深色模式色值不變', () => {
+  const css = source('app/globals.css');
+  const luminance = rgb => rgb.map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  const tokens = selector => {
+    const start = css.indexOf(`\n  ${selector} {\n`);
+    assert.ok(start >= 0, `找不到 ${selector}`);
+    return Object.fromEntries([...css.slice(start, css.indexOf('\n  }', start)).matchAll(/--([\w-]+): (\d+) (\d+) (\d+);/g)]
+      .map(([, name, ...rgb]) => [name, rgb.map(Number)]));
+  };
+  for (const selector of ["html[data-theme='light']", '.shop-home']) {
+    const color = tokens(selector);
+    for (const surface of ['moon-black', 'moon-dark', 'moon-gray']) for (const alpha of [1, 0.9]) {
+      const seen = color['moon-muted'].map((v, i) => v * alpha + color[surface][i] * (1 - alpha));
+      const ratio = contrast(seen, color[surface]);
+      assert.ok(ratio >= 4.5, `${selector} 次要文字（${alpha * 100}%）在 ${surface} 上只有 ${ratio.toFixed(2)}`);
+    }
+  }
+  assert.match(css, /--moon-black: 31 47 31;\n[^}]*?--moon-muted: 215 221 208;[^}]*?--muted-foreground: 215 221 208;/);
+});
+await test('客人端金額統一為 NT$1,990；追蹤送出的數值不變', async () => {
+  const events = [];
+  const item = { id: 'cake', name: '蛋糕', price: 1990, quantity: 1, variant_name: '九吋' };
+  const stubs = {
+    'next/link': { __esModule: true, default: 'a' }, 'next/navigation': { usePathname: () => '/' },
+    '@/store/cartStore': { useCartStore: pick => {
+      const cart = { items: [item], getTotalItems: () => 1, getFinalPrice: () => 1990, promoCode: '', discountAmount: 0, openCart() {}, addItem() {} };
+      return pick ? pick(cart) : cart;
+    } },
+    '@/lib/shop-analytics': { trackShopEvent: (name, data) => events.push(plain({ name, ...data })) },
+  };
+  const bar = await mountPage('components/MobileCartBar.tsx', stubs, {});
+  assert.match(bar.html(), />NT\$1,990</);
+  bar.find(node => node.props?.href === '/checkout')[0].props.onClick();
+  assert.equal(events[0].value, 1990);
+  assert.equal(events[0].items[0].price, 1990);
+
+  const { default: Actions } = load('components/ProductPageActions.tsx', { react: { useState: value => [value, () => {}] }, ...stubs }, { globals: { setTimeout() {} } });
+  const tree = Actions({ item: { id: 'cake', name: '蛋糕', is_available: true, category: 'mille_crepe',
+    variants: [{ id: 'a', variant_name: '九吋', price: 1990 }, { id: 'b', variant_name: '四吋', price: 450 }] } });
+  assert.match(text(tree), /四吋 · NT\$450九吋 · NT\$1,990/);
+  assert.match(text(tree), /加入購物車 · NT\$450/);
+});
+await test('客人端畫面沒有殘留舊金額寫法；登入頁用中文', () => {
+  const files = ['app/checkout/page.tsx', 'app/account/page.tsx', 'app/account/order/[orderId]/page.tsx', 'app/product/[idOrSlug]/page.tsx',
+    'src/services/order.service.ts', 'src/services/promo-checkout.service.ts', 'components/shared/member-offers.tsx', 'components/shared/order-summary-card.tsx',
+    ...['CartSidebar', 'MobileCartBar', 'HomePageClient', 'ProductCard', 'ProductListItem', 'ProductPageActions', 'ProductRow'].map(name => `components/${name}.tsx`)];
+  for (const file of files) {
+    // 樣板字串裡的 ${…} 是正常寫法，先拿掉；剩下的 $ 緊接大括號就是直接印在畫面上的舊格式
+    const old = source(file).match(/NT\$ |\$\$\{|>\$<|NT\$\$?\{|\.toFixed\(0\)/);
+    assert.ok(!old, `${file} 還有舊金額寫法：${old?.[0]}`);
+    assert.doesNotMatch(source(file).replace(/`[^`]*`/g, ''), /[>\s×=+-]\$\{/, `${file} 還有直接印出的 $ 金額`);
+  }
+  assert.doesNotMatch(source('app/auth/login/page.tsx'), /Back to Home/);
+  assert.match(source('app/auth/login/page.tsx'), /回首頁/);
+});
+await test('會員優惠與最低消費訊息用同一種金額格式', async () => {
+  const promo = { id: 'p', code: 'SAVE', description: '', discount_type: 'fixed', discount_value: 1200, min_order_amount: 3000, used_count: 0,
+    max_uses: null, valid_from: null, valid_until: null, is_active: true, member_only: true, per_member_limit: null };
+  const service = load('src/services/promo-checkout.service.ts', { '@/lib/supabase-admin': { createAdminClient: () => memoryDb({ promo_codes: [promo] }) } });
+  assert.equal((await service.listMemberOffers('u'))[0].discount_label, '折抵 NT$1,200');
+  const low = await service.validateCheckoutPromo('SAVE', 2999, 'u');
+  assert.deepEqual([low.valid, low.message], [false, '商品小計未達最低消費 NT$3,000。']);
+  const ok = await service.validateCheckoutPromo('SAVE', 3000, 'u');
+  assert.deepEqual([ok.valid, ok.discount_amount, ok.final_amount], [true, 1200, 1800]);
+});
+
 if (failures.length) { console.error(`${failures.length} 項失敗`); process.exit(1); }

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ShoppingBag } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { trackShopEvent } from '@/lib/shop-analytics';
+import { formatPrice } from '@/lib/format-price';
 
 /**
  * MobileCartBar — 行動版底部 sticky 結帳列
@@ -49,7 +50,7 @@ export default function MobileCartBar() {
           type="button"
           onClick={openCart}
           className="flex items-center gap-2 px-1 text-left"
-          aria-label={`查看購物車，共 ${totalItems} 件，小計 ${finalPrice} 元`}
+          aria-label={`查看購物車，共 ${totalItems} 件，小計 ${formatPrice(finalPrice)}`}
         >
           <div className="relative shrink-0">
             <ShoppingBag size={22} className="text-moon-accent" />
@@ -59,7 +60,7 @@ export default function MobileCartBar() {
           </div>
           <div className="leading-tight">
             <p className="text-xs tracking-widest text-moon-muted">小計</p>
-            <p className="text-sm font-light text-moon-accent">${finalPrice}</p>
+            <p className="text-sm font-light text-moon-accent">{formatPrice(finalPrice)}</p>
           </div>
         </button>
         <Link

@@ -16,6 +16,7 @@ import { clearServerSession, getServerSessionUser } from '@/lib/client-auth';
 import { supabase } from '@/lib/supabase';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
 import { MemberOffers } from '@/components/shared/member-offers';
+import { formatPrice } from '@/lib/format-price';
 
 interface Order {
   id: string;
@@ -291,7 +292,7 @@ export default function AccountPage() {
               />
               <SummaryCard
                 label="累積消費"
-                value={`NT$ ${totalSpent.toFixed(0)}`}
+                value={formatPrice(totalSpent)}
                 hint="可快速回看近期消費狀態"
               />
             </div>

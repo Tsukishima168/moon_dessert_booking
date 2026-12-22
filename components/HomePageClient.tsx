@@ -16,6 +16,7 @@ import MemberPassportLink from '@/components/MemberPassportLink';
 import { AlertCircle, ArrowRight, Search, X, MapPin, PackageCheck } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { formatPrice } from '@/lib/format-price';
 
 export interface HomePageClientProps {
   initialMenuItems: MenuItemWithVariants[];
@@ -276,7 +277,7 @@ export default function HomePageClient({
             {featuredItems.map(item => (
               <Link key={item.id} href={`/product/${item.slug || item.id}`} className="shop-featured-card">
                 <div className="shop-featured-image">{item.image_url?.trim() ? <Image src={item.image_url} alt={item.name} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" className="object-cover" /> : <span aria-hidden="true">月島甜點</span>}</div>
-                <div className="shop-featured-copy"><h3>{item.name}</h3><p>NT$ {Math.min(...getOrderableVariants(item.variants).map(v => v.price)).toLocaleString('zh-TW')}{getOrderableVariants(item.variants).length > 1 ? ' 起' : ''}</p><span>選擇規格 <ArrowRight size={15} aria-hidden="true" /></span></div>
+                <div className="shop-featured-copy"><h3>{item.name}</h3><p>{formatPrice(Math.min(...getOrderableVariants(item.variants).map(v => v.price)))}{getOrderableVariants(item.variants).length > 1 ? ' 起' : ''}</p><span>選擇規格 <ArrowRight size={15} aria-hidden="true" /></span></div>
               </Link>
             ))}
           </div>

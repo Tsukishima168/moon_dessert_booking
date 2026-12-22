@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase-admin'
 import type { PromoCodeValidation } from '@/lib/supabase'
 import { calculatePromoDiscount, formatPromoDiscount } from '@/src/lib/promotion-config'
+import { formatPrice } from '@/lib/format-price'
 
 export class PromotionUnavailableError extends Error {}
 interface CheckoutPromo {
@@ -33,7 +34,7 @@ async function evaluatePromo(promo: CheckoutPromo, amount: number, userId: strin
     if (!userId) return invalid('請先登入使用此優惠。')
     if ((knownUses ?? await countMemberUses(promo, userId)) >= promo.per_member_limit) return invalid('你已達此優惠的使用次數上限。')
   }
-  if (amount < Number(promo.min_order_amount ?? 0)) return invalid(`商品小計未達最低消費 NT$ ${promo.min_order_amount}。`)
+  if (amount < Number(promo.min_order_amount ?? 0)) return invalid(`商品小計未達最低消費 ${formatPrice(Number(promo.min_order_amount))}。`)
   let discount: number
   try { discount = calculatePromoDiscount(promo.discount_type, Number(promo.discount_value), amount) }
   catch { return invalid('此優惠設定有誤，請聯繫我們確認。') }
@@ -77,7 +78,9 @@ export async function listMemberOffers(userId: string) {
     const uses = new Set([...(usage.data ?? []).filter(row => row.promo_code_id === promo.id), ...(legacy.data ?? []).filter(row => row.promo_code === promo.code)].map(row => row.order_id)).size
     const result = await evaluatePromo(promo, Math.max(Number(promo.min_order_amount ?? 0), 1), userId, uses)
     return {
-      id: promo.id, code: promo.code, description: promo.description, discount_label: formatPromoDiscount(promo.discount_type, Number(promo.discount_value)),
+      id: promo.id, code: promo.code, description: promo.description,
+      // formatPromoDiscount 與後台共用、格式不動；客人端的固定折抵改用統一金額格式
+      discount_label: promo.discount_type === 'fixed' ? `折抵 ${formatPrice(Number(promo.discount_value))}` : formatPromoDiscount(promo.discount_type, Number(promo.discount_value)),
       min_order_amount: Number(promo.min_order_amount ?? 0), valid_until: promo.valid_until,
       used_count: uses, per_member_limit: promo.per_member_limit, available: result.valid, message: result.valid ? '結帳時輸入此碼即可使用。' : result.message,
     }

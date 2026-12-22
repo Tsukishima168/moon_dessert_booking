@@ -143,7 +143,7 @@ function LoginPageContent() {
 
                 <div className="text-center">
                     <Link href="/" className="text-xs text-moon-muted hover:text-moon-accent transition-colors">
-                        ← Back to Home
+                        ← 回首頁
                     </Link>
                 </div>
             </div>

@@ -7,6 +7,7 @@ import { useCartStore } from '@/store/cartStore';
 import { isDeliveryAvailableInSettings } from '@/lib/delivery-type';
 import Image from 'next/image';
 import Link from 'next/link';
+import { formatPrice } from '@/lib/format-price';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -240,7 +241,7 @@ export default function CartSidebar() {
                           </p>
                         )}
                         <p className="text-sm text-moon-text font-light">
-                          ${item.price}
+                          {formatPrice(item.price)}
                         </p>
                       </div>
 
@@ -277,7 +278,7 @@ export default function CartSidebar() {
                       </div>
 
                       <div className="text-sm font-light text-moon-accent">
-                        <span className="text-xs">$</span>{item.price * item.quantity}
+                        {formatPrice(item.price * item.quantity)}
                       </div>
                     </div>
                   </div>
@@ -288,7 +289,7 @@ export default function CartSidebar() {
               <div className="border-t border-moon-border p-4 sm:p-8 bg-moon-dark">
                 {totalPrice < minimum && (
                   <p role="status" className="text-sm text-moon-accent">
-                    最低消費 ${minimum}，還差 ${minimum - totalPrice}。請繼續選購。
+                    最低消費 {formatPrice(minimum)}，還差 {formatPrice(minimum - totalPrice)}。請繼續選購。
                   </p>
                 )}
                 {/* 免運進度（讀後台配送設定）*/}
@@ -299,7 +300,7 @@ export default function CartSidebar() {
                     ) : (
                       <>
                         <p className="text-xs text-moon-muted tracking-wider mb-2 text-center">
-                          再買 <span className="text-moon-accent">${freeShipThreshold - totalPrice}</span> 享免運
+                          再買 <span className="text-moon-accent">{formatPrice(freeShipThreshold - totalPrice)}</span> 享免運
                         </p>
                         <div className="h-1 w-full bg-moon-border/40 overflow-hidden">
                           <div
@@ -316,7 +317,7 @@ export default function CartSidebar() {
                   {/* 小計 */}
                   <div className="flex justify-between items-baseline text-moon-muted">
                     <span className="text-xs tracking-widest">小計</span>
-                    <span className="text-sm">${totalPrice}</span>
+                    <span className="text-sm">{formatPrice(totalPrice)}</span>
                   </div>
 
                   {/* 優惠折扣 */}
@@ -325,7 +326,7 @@ export default function CartSidebar() {
                       <span className="text-xs tracking-widest">
                         折扣 ({promoCode})
                       </span>
-                      <span className="text-sm">-${discountAmount}</span>
+                      <span className="text-sm">-{formatPrice(discountAmount)}</span>
                     </div>
                   )}
 
@@ -334,7 +335,7 @@ export default function CartSidebar() {
                     <span className="sr-only">共 {totalItems} 件，</span>
                     <span className="text-xs sm:text-sm tracking-widest text-moon-muted">總計</span>
                     <span className="text-2xl sm:text-3xl font-light text-moon-accent tracking-wide">
-                      <span className="text-lg sm:text-xl mr-1">$</span>{finalPrice}
+                      {formatPrice(finalPrice)}
                     </span>
                   </div>
                 </div>

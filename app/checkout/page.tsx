@@ -23,6 +23,7 @@ import {
   type BusinessDayRules,
 } from '@/src/lib/business-days';
 import { mergeLinePayStatus, parsePaymentConfig, type PaymentConfig } from '@/src/lib/payment-config';
+import { formatPrice } from '@/lib/format-price';
 
 interface CheckoutFormData {
   customer_name: string;
@@ -652,7 +653,7 @@ export default function CheckoutPage() {
     }
 
     if (minOrderAmount > 0 && totalPrice < minOrderAmount) {
-      setCheckoutMessage(`本店最低消費金額為 $${minOrderAmount}（目前小計 $${totalPrice}），請再加購後送出。`);
+      setCheckoutMessage(`本店最低消費金額為 ${formatPrice(minOrderAmount)}（目前小計 ${formatPrice(totalPrice)}），請再加購後送出。`);
       return;
     }
 
@@ -766,7 +767,7 @@ export default function CheckoutPage() {
         let msg = `【月島甜點訂單確認】\n`;
         msg += `訂單編號：${newOrderId}\n`;
         msg += `訂購人：${data.customer_name} (${data.phone})\n`;
-        msg += `總金額：$${confirmedFinalPrice}\n`;
+        msg += `總金額：${formatPrice(confirmedFinalPrice)}\n`;
         msg += `${data.delivery_method === 'delivery' ? '到貨日期' : '取貨日期'}：${data.pickup_date}\n`;
         if (data.delivery_method === 'delivery') {
           msg += `配送地址：${finalAddress}\n`;
@@ -1013,7 +1014,7 @@ export default function CheckoutPage() {
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-moon-muted">應付金額</span>
-              <span className="text-moon-accent font-light">NT$ {confirmedAmount}</span>
+              <span className="text-moon-accent font-light">{formatPrice(confirmedAmount)}</span>
             </div>
           </div>
 
@@ -1161,29 +1162,29 @@ export default function CheckoutPage() {
                     <div className="flex-1">
                       <h3 className="text-sm text-moon-accent">{item.name}</h3>
                       <p className="text-xs text-moon-muted">{item.variant_name}</p>
-                      <p className="text-xs text-moon-muted">${item.price} x {item.quantity}</p>
+                      <p className="text-xs text-moon-muted">{formatPrice(item.price)} x {item.quantity}</p>
                     </div>
-                    <div className="text-sm text-moon-accent">${item.price * item.quantity}</div>
+                    <div className="text-sm text-moon-accent">{formatPrice(item.price * item.quantity)}</div>
                   </div>
                 ))}
               </div>
 
               {/* Totals */}
               <div className="space-y-2 pt-4 border-t border-moon-border">
-                <div className="flex justify-between text-moon-muted text-sm"><span>小計</span><span>${totalPrice}</span></div>
+                <div className="flex justify-between text-moon-muted text-sm"><span>小計</span><span>{formatPrice(totalPrice)}</span></div>
                 {totalPrice < minOrderAmount && (
                   <p role="status" className="text-sm text-moon-accent">
-                    最低消費 ${minOrderAmount}，還差 ${minOrderAmount - totalPrice}。<Link className="underline" href="/">繼續選購</Link>
+                    最低消費 {formatPrice(minOrderAmount)}，還差 {formatPrice(minOrderAmount - totalPrice)}。<Link className="underline" href="/">繼續選購</Link>
                   </p>
                 )}
                 {discountAmount > 0 && (
-                  <div className="flex justify-between text-moon-accent text-sm"><span>折扣</span><span>-${discountAmount}</span></div>
+                  <div className="flex justify-between text-moon-accent text-sm"><span>折扣</span><span>-{formatPrice(discountAmount)}</span></div>
                 )}
                 {watchedDeliveryMethod === 'delivery' && (
-                  <div className="flex justify-between text-moon-muted text-sm"><span>運費</span><span>${deliveryFee}</span></div>
+                  <div className="flex justify-between text-moon-muted text-sm"><span>運費</span><span>{formatPrice(deliveryFee)}</span></div>
                 )}
                 <div className="flex justify-between text-moon-accent text-xl pt-2 border-t border-moon-border mt-2">
-                  <span>總計</span><span>${finalPrice}</span>
+                  <span>總計</span><span>{formatPrice(finalPrice)}</span>
                 </div>
               </div>
             </div>
@@ -1216,7 +1217,7 @@ export default function CheckoutPage() {
                   <div className="flex items-center justify-between rounded border border-moon-accent/30 bg-moon-accent/10 px-3 py-2 text-xs">
                     <div className="space-y-1">
                       <p className="text-moon-accent">已套用優惠碼：{promoCode}</p>
-                      <p className="text-moon-muted">本次折扣：NT$ {discountAmount}</p>
+                      <p className="text-moon-muted">本次折扣：{formatPrice(discountAmount)}</p>
                     </div>
                     <button
                       type="button"
@@ -1326,7 +1327,7 @@ export default function CheckoutPage() {
                   <label className={`border p-4 text-center transition-all ${!deliveryAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'delivery' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="delivery" {...register('delivery_method')} disabled={!deliveryAvailable} className="sr-only" />
                     <div className="text-xl mb-1">🚚</div>
-                    <div className="text-xs">{deliveryConfig ? `宅配 (+$${deliveryConfig.delivery_fee})` : '宅配'}</div>
+                    <div className="text-xs">{deliveryConfig ? `宅配 (+${formatPrice(deliveryConfig.delivery_fee)})` : '宅配'}</div>
                     {!deliveryAvailable && <div className="mt-1 text-xs text-moon-muted">{deliveryBlockedByCart ? '含僅自取商品' : deliveryConfigLoading ? '確認中' : deliveryConfigFailed ? '暫時無法選擇' : '暫停開放'}</div>}
                   </label>
                 </div>
@@ -1354,7 +1355,7 @@ export default function CheckoutPage() {
                 {/* 隱藏 input 用於 react-hook-form 驗證 */}
                 <input type="hidden" {...register('pickup_date', { required: '請選擇日期' })} />
 
-                <div className="grid grid-cols-5 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                <div className="grid grid-cols-5 gap-1.5">
                   {calendarDates.map(({ date, label, dayName, disabled, reason }) => (
                     <button
                       key={date}
@@ -1375,13 +1376,13 @@ export default function CheckoutPage() {
                         ${watchedPickupDate === date
                           ? 'border-moon-accent bg-moon-accent/20 text-moon-accent'
                           : disabled
-                            ? 'border-moon-border/30 text-moon-muted/30 cursor-not-allowed bg-transparent'
+                            ? 'border-dashed border-moon-border text-moon-muted cursor-not-allowed bg-moon-gray/40'
                             : 'border-moon-border text-moon-text hover:border-moon-accent hover:text-moon-accent'
                         }`}
                     >
-                      <span className="text-xs opacity-70">{dayName}</span>
-                      <span className="font-light">{label}</span>
-                      {disabled && <span className="text-[10px]">{reason}</span>}
+                      <span className={disabled ? 'text-xs' : 'text-xs opacity-80'}>{dayName}</span>
+                      <span className={disabled ? 'font-light line-through' : 'font-light'}>{label}</span>
+                      {disabled && <span className="text-xs">{reason}</span>}
                     </button>
                   ))}
                 </div>
@@ -1503,7 +1504,7 @@ export default function CheckoutPage() {
                     ? '驗證日期中，請稍候...'
                     : isSelectedDateInvalid
                       ? '日期不可用，請重新選擇'
-                      : `送出訂單 · 總計 $${finalPrice}`}
+                      : `送出訂單 · 總計 ${formatPrice(finalPrice)}`}
               </button>
 
             </form>
