@@ -79,6 +79,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({
       success: true,
       order_id: orderId,
+      member_linked: Boolean(user),
       final_price: finalPrice,
       finalPrice,
       message: '訂單建立成功！我們已收到您的預訂。',
@@ -88,6 +89,14 @@ export async function POST(request: NextRequest) {
       response.cookies.set(orderPaymentCookieName(orderId), paymentToken, {
         httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict',
         path: '/api/payment/linepay/request', maxAge: ORDER_PAYMENT_TOKEN_TTL_S,
+      })
+    }
+    // 訪客下單：發一張只有這個瀏覽器有的憑證，登入後可把訂單存進護照（/api/order/claim）。
+    const claimToken = user ? null : generateOrderPaymentToken(orderId, 'claim')
+    if (claimToken) {
+      response.cookies.set(orderPaymentCookieName(orderId, 'claim'), claimToken, {
+        httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict',
+        path: '/api/order/claim', maxAge: ORDER_PAYMENT_TOKEN_TTL_S,
       })
     }
     return response

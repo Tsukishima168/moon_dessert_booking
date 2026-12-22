@@ -222,6 +222,24 @@ export async function findOrderSuccessSummary(
 }
 
 /**
+ * 把訪客訂單存進會員帳號：只補空白的 user_id，已屬於別人的訂單不改。
+ * @returns 訂單現在是否屬於這位會員（重按也算成功）
+ */
+export async function claimGuestOrder(orderId: string, userId: string): Promise<boolean> {
+  const adminClient = createAdminClient()
+  const { data, error } = await adminClient
+    .from('orders')
+    .update({ user_id: userId })
+    .eq('order_id', orderId)
+    .eq('checkout_site', SHOP_CHECKOUT_SITE)
+    .is('user_id', null)
+    .select('order_id')
+  if (error) throw error
+  if (data?.length === 1) return true
+  return (await findOrderSuccessSummary(orderId))?.user_id === userId
+}
+
+/**
  * 依用戶 ID 查詢該用戶所有訂單（依建立時間降序）
  * @param userId - Supabase auth user ID
  * @returns Order 陣列
