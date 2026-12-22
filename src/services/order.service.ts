@@ -162,6 +162,8 @@ function calculateDeliveryFee(
   return freeDeliveryThreshold > 0 && subtotal >= freeDeliveryThreshold ? 0 : deliveryFee
 }
 
+export const MAX_QUANTITY = 1000
+
 async function recalculateOrderPricing(items: OrderItem[]) {
   const adminClient = createAdminClient()
 
@@ -187,6 +189,7 @@ async function recalculateOrderPricing(items: OrderItem[]) {
   const menuItemRows = (menuItems ?? []) as MenuItemRow[]
   const variants = (menuVariants ?? []) as MenuVariantRow[]
 
+  const quantities = new Map<string, number>()
   const canonicalItems: CanonicalOrderItem[] = items.map((item) => {
     if (!Number.isInteger(item.quantity) || item.quantity < 1) {
       throw new OrderValidationError(`商品「${item.name}」數量格式錯誤`)
@@ -241,11 +244,18 @@ async function recalculateOrderPricing(items: OrderItem[]) {
       throw new OrderValidationError(`商品「${matchedMenuItem.name}」為門市限定，無法線上訂購`)
     }
 
+    // 同品項拆列、不同規格或以名稱配對，都按資料庫的商品 ID 合計。
+    const quantity = (quantities.get(matchedMenuItem.id) ?? 0) + item.quantity
+    if (quantity > MAX_QUANTITY) {
+      throw new OrderValidationError(`商品「${matchedMenuItem.name}」一次最多訂 ${MAX_QUANTITY} 份，數量較多請直接用 LINE 聯絡我們`)
+    }
+    quantities.set(matchedMenuItem.id, quantity)
+
     return {
-      ...item,
+      quantity: item.quantity,
       id: `${matchedMenuItem.id}-${matchedVariant.id}`,
       name: matchedMenuItem.name,
-      variant_name: matchedVariant.variant_name ?? item.variant_name ?? '標準',
+      variant_name: matchedVariant.variant_name ?? '標準',
       price: canonicalPrice,
       menu_item_id: matchedMenuItem.id,
       variant_id: matchedVariant.id,
@@ -283,7 +293,7 @@ async function validateOrderAvailability(
   pickupTime: unknown,
   normalizedDeliveryMethod: 'pickup' | 'delivery',
   items: CanonicalOrderItem[]
-): Promise<'pickup' | 'delivery'> {
+): Promise<string> {
   const { date: pickupDate, slot } = parsePickupTime(pickupTime)
   await assertNotClosedDay(pickupDate, normalizedDeliveryMethod)
   assertTimeSlot(pickupDate, slot, normalizedDeliveryMethod)
@@ -339,7 +349,7 @@ async function validateOrderAvailability(
     }
   }
 
-  return normalizedDeliveryMethod
+  return `${pickupDate} ${slot}`
 }
 
 async function checkMenuItemAvailabilityForOrder(
@@ -452,7 +462,7 @@ export async function createOrder(
     }
   }
 
-  await validateOrderAvailability(
+  const pickupTime = await validateOrderAvailability(
     input.pickup_time,
     normalizedDeliveryMethod,
     canonicalItems
@@ -504,7 +514,7 @@ export async function createOrder(
     customer_name: input.customer_name,
     phone: input.phone,
     email: input.email ?? null,
-    pickup_time: input.pickup_time,
+    pickup_time: pickupTime,
     items: storedItems,
     total_price: finalPrice,
     original_price: originalPrice,

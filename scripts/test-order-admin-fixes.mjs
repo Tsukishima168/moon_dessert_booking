@@ -198,6 +198,9 @@ await test('補會員失敗時不說已存進護照，並留下存入憑證', as
 await test('建單 API 擋下過大數量與過長欄位，正常上限放行', async () => {
   const item = { id: 'menu-variant', name: '測試蛋糕', price: 99 };
   const refused = [
+    [{ items: Array(101).fill({ ...item, quantity: 1 }) }, /100/],
+    [{ items: [{ ...item, quantity: 600 }, { ...item, id: '', quantity: 401 }] }, /1000/],
+    [{ items: [{ ...item, id: {}, quantity: 1 }] }, /格式/],
     [{ items: [{ ...item, quantity: 1001 }] }, /1000/], [{ customer_name: '名'.repeat(101) }, /姓名.*100/],
     [{ phone: '0'.repeat(31) }, /電話.*30/], [{ email: 'a'.repeat(255) }, /Email.*254/],
     [{ delivery_notes: '備'.repeat(1001) }, /備註.*1000/], [{ delivery_address: '址'.repeat(501) }, /地址.*500/],
@@ -213,6 +216,15 @@ await test('建單 API 擋下過大數量與過長欄位，正常上限放行', 
   for (const extra of [{ items: [{ ...item, quantity: 1000 }] }, { delivery_notes: '備'.repeat(300) }, { email: null, delivery_notes: null }]) {
     assert.equal((await shop().send(extra)).status, 200);
   }
+});
+
+await test('合計上限放行，只保存核對過的品項欄位與標準取貨時間', async () => {
+  const { orders, send } = shop();
+  const item = { id: 'menu-variant', name: '測試蛋糕', quantity: 500, price: 99, extra: 'drop' };
+  const result = await send({ items: [item, item], pickup_time: ' 2099-01-02   13:00-14:00 extra ' });
+  assert.equal(result.status, 200);
+  assert.equal(orders[0].pickup_time, '2099-01-02 13:00-14:00');
+  assert.deepEqual(Object.keys(orders[0].items[0]).sort(), ['id', 'name', 'price', 'quantity', 'variant_name']);
 });
 
 // ── 返回網址 ─────────────────────────────────────────

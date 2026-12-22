@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-server'
 import {
   createOrder,
+  MAX_QUANTITY,
   OrderPersistenceUncertainError,
   OrderValidationError,
 } from '@/src/services/order.service'
@@ -10,7 +11,7 @@ import { generateOrderPaymentToken, orderPaymentCookieName, ORDER_PAYMENT_TOKEN_
 import { isSameOriginMutation } from '@/src/lib/request-origin'
 
 // 伺服器端上限，數字比照 map 站 api/map-order.ts；結帳頁備註上限 300 字，正常訂單不會碰到。
-const MAX_QUANTITY = 1000
+const MAX_ITEMS_COUNT = 100
 const TEXT_LIMITS = [
   { field: 'customer_name', label: '姓名', max: 100 },
   { field: 'phone', label: '電話', max: 30 },
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (items.length > MAX_ITEMS_COUNT) {
+      return NextResponse.json(
+        { success: false, message: `每筆訂單最多可填 ${MAX_ITEMS_COUNT} 列商品` },
+        { status: 400 }
+      )
+    }
+
     // 驗證每個 item 的結構：name(string), quantity(正整數), price(number/string)
     for (const item of items) {
       if (typeof item !== 'object' || item === null) {
@@ -59,7 +67,10 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
-      if (typeof item.name !== 'string' || item.name.trim() === '') {
+      if (
+        typeof item.name !== 'string' || item.name.trim() === '' || item.name.length > 200 ||
+        [item.id, item.variant_name].some(value => value != null && (typeof value !== 'string' || value.length > 200))
+      ) {
         return NextResponse.json(
           { success: false, message: '商品名稱缺失或格式錯誤' },
           { status: 400 }
