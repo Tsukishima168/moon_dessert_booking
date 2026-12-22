@@ -1,4 +1,5 @@
 import { PAGE_LOCATION_DROP_PARAMS } from '@/lib/ga-hosts';
+import { trackMetaEvent } from '@/lib/meta-pixel';
 import { readKwAttrCookie } from '@/src/lib/attribution';
 
 export const SHOP_ANALYTICS_SITE_ID = 'shop';
@@ -131,6 +132,7 @@ export function trackShopEvent(
     ...getShopAnalyticsContext(attribution),
     ...params,
   }));
+  trackMetaEvent(eventName, params);
   return true;
 }
 

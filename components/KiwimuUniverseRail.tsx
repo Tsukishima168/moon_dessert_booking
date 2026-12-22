@@ -76,21 +76,20 @@ const DEFAULT_SURFACE = 'universe_rail';
 
 /**
  * The href a rail link renders. Cross-site links carry `?from=<fromParam>`; the link to the
- * current site stays bare unless `tagCurrentSite` is set; the forest exhibition never carries `from`.
+ * current site stays bare unless `tagCurrentSite` is set. The forest exhibition carries `from` too, so
+ * its own statistics can tell which site a visitor came from.
  */
 export function buildUniverseHref(
   targetSite: KiwimuUniverseTargetId,
   currentSite: KiwimuUniverseSiteId,
   options: Pick<KiwimuUniverseRailProps, 'fromParam' | 'tagCurrentSite'> = {},
 ): string {
-  if (targetSite === 'canopy') return FOREST_EXHIBITION_URL;
-  const site = UNIVERSE_SITES.find((entry) => entry.id === targetSite);
-  if (!site) return FOREST_EXHIBITION_URL;
-  if (targetSite === currentSite && !options.tagCurrentSite) return site.origin;
+  const origin = UNIVERSE_SITES.find((entry) => entry.id === targetSite)?.origin ?? FOREST_EXHIBITION_URL;
+  if (targetSite === currentSite && !options.tagCurrentSite) return origin;
   const from = options.fromParam && FROM_PARAM_PATTERN.test(options.fromParam)
     ? options.fromParam
     : `${currentSite}_universe_rail`;
-  return `${site.origin}?from=${from}`;
+  return `${origin}?from=${from}`;
 }
 
 export function createKiwimuUniverseNavigationDetails(

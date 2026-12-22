@@ -35,7 +35,7 @@ const SECTIONS: PrivacySection[] = [
   },
   {
     title: '流量分析與優惠資訊',
-    body: '本站使用 Google Analytics 分析網站瀏覽情形；啟用 Facebook Pixel 時，也會用於廣告成效追蹤。相關工具可能使用 Cookie。結帳時可選擇是否接收優惠資訊，行銷信件提供退訂連結。',
+    body: '本站使用 Google Analytics 分析網站瀏覽情形，並使用 Meta 像素（Facebook、Instagram）評估廣告成效，內容包含瀏覽的頁面與購物金額，不包含您的姓名、Email、電話或訂單編號。這些工具會使用 Cookie。結帳時可選擇是否接收優惠資訊，行銷信件提供退訂連結。',
   },
   {
     title: '服務提供者',
