@@ -1,55 +1,41 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import Script from 'next/script';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { isMetaPixelPageAllowed, META_PIXEL_ID } from '@/lib/meta-pixel';
 
+/**
+ * 每次換頁送一次 PageView。只在正式網域載入（沿用 GA 的網域判斷 __KW_GA_ENABLED）；
+ * 自己人的裝置（kw_internal）與可能含訂單編號的頁面不送。
+ * autoConfig 關閉＝Meta 不會自動蒐集按鈕文字與表單內容。
+ */
 export default function FacebookPixel() {
-    const [loaded, setLoaded] = useState(false);
-    const pathname = usePathname();
-    const PIXEL_ID = process.env.NEXT_PUBLIC_FACEBOOK_PIXEL_ID;
+  const pathname = usePathname();
 
-    useEffect(() => {
-        if (!loaded) return;
-        // 頁面切換時追蹤 PageView
-        import('react-facebook-pixel')
-            .then((x) => x.default)
-            .then((ReactPixel) => {
-                ReactPixel.init(PIXEL_ID!);
-                ReactPixel.pageView();
-            });
-    }, [pathname, loaded, PIXEL_ID]);
+  useEffect(() => {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const w = window as any;
+    if (w.__KW_GA_ENABLED !== true) return;
+    if (/(?:^|; )kw_internal=1(?:;|$)/.test(document.cookie)) return;
+    if (!isMetaPixelPageAllowed(new URL(window.location.href))) return;
 
-    // 如果沒有 ID (開發環境或未設定), 則不渲染
-    if (!PIXEL_ID) return null;
+    if (!w.fbq) {
+      const fbq: any = (...args: unknown[]) => {
+        if (fbq.callMethod) fbq.callMethod(...args);
+        else fbq.queue.push(args);
+      };
+      Object.assign(fbq, { push: fbq, loaded: true, version: '2.0', queue: [], disablePushState: true });
+      w.fbq = fbq;
+      w._fbq = w._fbq || fbq;
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+      document.head.appendChild(script);
+      fbq('set', 'autoConfig', false, META_PIXEL_ID);
+      fbq('init', META_PIXEL_ID);
+    }
+    w.fbq('track', 'PageView');
+  }, [pathname]);
 
-    return (
-        <>
-            <Script
-                id="fb-pixel"
-                src="https://connect.facebook.net/en_US/fbevents.js"
-                onLoad={() => {
-                    setLoaded(true);
-                }}
-            />
-            <Script
-                id="fb-pixel-init"
-                strategy="afterInteractive"
-                dangerouslySetInnerHTML={{
-                    __html: `
-            !function(f,b,e,v,n,t,s)
-            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-            n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
-            'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${PIXEL_ID}');
-            fbq('track', 'PageView');
-          `,
-                }}
-            />
-        </>
-    );
+  return null;
 }
