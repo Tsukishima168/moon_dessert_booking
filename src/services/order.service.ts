@@ -317,24 +317,6 @@ async function validateOrderAvailability(
     throw new OrderValidationError(reservation?.reason ?? '此日期目前無法預訂')
   }
 
-  const { data: capacityData, error: capacityError } = await adminClient.rpc(
-    'check_daily_capacity',
-    {
-      check_date: pickupDate,
-      delivery_method_param: normalizedDeliveryMethod,
-    }
-  )
-
-  if (capacityError) {
-    console.error('[validateOrderAvailability] check_daily_capacity error:', capacityError)
-    throw new Error('無法驗證當日產能，請稍後再試')
-  }
-
-  const capacity = getFirstRpcRow<CapacityValidationRow>(capacityData)
-  if (!capacity?.available) {
-    throw new OrderValidationError(capacity?.reason ?? '當日已無可用名額')
-  }
-
   const currentTime = new Date().toISOString()
   const uniqueMenuItemIds = [...new Set(items.map((item) => item.menu_item_id))]
   for (const menuItemId of uniqueMenuItemIds) {
@@ -350,6 +332,26 @@ async function validateOrderAvailability(
   }
 
   return `${pickupDate} ${slot}`
+}
+
+async function validateNewOrderCapacity(pickupDate: string, normalizedDeliveryMethod: 'pickup' | 'delivery') {
+  const { data: capacityData, error: capacityError } = await createAdminClient().rpc(
+    'check_daily_capacity',
+    {
+      check_date: pickupDate,
+      delivery_method_param: normalizedDeliveryMethod,
+    }
+  )
+
+  if (capacityError) {
+    console.error('[validateNewOrderCapacity] check_daily_capacity error:', capacityError)
+    throw new Error('無法驗證當日產能，請稍後再試')
+  }
+
+  const capacity = getFirstRpcRow<CapacityValidationRow>(capacityData)
+  if (!capacity?.available) {
+    throw new OrderValidationError(capacity?.reason ?? '當日已無可用名額')
+  }
 }
 
 async function checkMenuItemAvailabilityForOrder(
@@ -560,6 +562,9 @@ export async function createOrder(
       return { orderId: duplicate.order_id, finalPrice: duplicate.final_price, memberLinked }
     }
   }
+
+  // 已成立的最後一張訂單仍可取回，只有新單才需要名額。寫入時 RPC 會再次鎖定並檢查。
+  await validateNewOrderCapacity(pickupTime.slice(0, 10), normalizedDeliveryMethod)
 
   // ── 寫入邊界：從 insertOrder 被呼叫起，任何失敗都不能斷言「訂單沒成立」 ──
   // RPC 可能已提交、只是回應失敗；唯一能確定「沒寫入」的是 P0001（函式內 raise exception，交易已回滾）。

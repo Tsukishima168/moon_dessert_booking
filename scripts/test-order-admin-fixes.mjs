@@ -106,12 +106,15 @@ async function test(name, run) {
 }
 
 // ── 建單 ─────────────────────────────────────────────
-function shop({ user = null, fail } = {}) {
+function shop({ user = null, fail, capacity = Infinity } = {}) {
   const orders = [], events = [], state = { user };
   const tables = { orders,
     menu_items: [{ id: 'menu', name: '測試蛋糕', is_available: true }],
     menu_variants: [{ id: 'variant', menu_item_id: 'menu', variant_name: '標準', price: 99 }] };
   const db = { ...memoryDb(tables, { fail }), rpc: (name, args) => {
+    if (name === 'check_daily_capacity' && orders.length >= capacity) {
+      return { data: [{ available: false, reason: '當日額滿' }], error: null };
+    }
     if (name !== 'insert_order_with_capacity_check') {
       return Promise.resolve({ data: [name === 'validate_reservation' ? { valid: true } : { available: true }], error: null });
     }
@@ -142,6 +145,20 @@ function shop({ user = null, fail } = {}) {
   };
   return { orders, events, state, send };
 }
+
+await test('最後一個名額可取回原訂單，更正後的新單仍受限', async () => {
+  const { send, orders, events } = shop({ capacity: 1 });
+  const first = await send();
+  const retry = await send();
+  assert.equal(first.status, 200);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.order_id, first.order_id);
+  const changed = await send({ delivery_notes: '更正備註' });
+  assert.equal(changed.status, 400);
+  assert.match(changed.message, /額滿/);
+  assert.equal(orders.length, 1);
+  assert.deepEqual(events, [first.order_id]);
+});
 
 await test('更正姓名、Email、備註、地址後重送：建立新單並保留新內容', async () => {
   for (const [field, value] of [['customer_name', '更正姓名'], ['email', 'b@example.invalid'], ['delivery_notes', '花生過敏'], ['delivery_address', '新地址']]) {
