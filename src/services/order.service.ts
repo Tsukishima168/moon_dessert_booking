@@ -480,16 +480,19 @@ export async function createOrder(
   let promoCode: string | null = null
   let discountAmount = 0
   let finalPrice = subtotal + deliveryFee
+  let promoValidationError: string | null = null
   let promoUsageReservation: PromoCodeUsageReservation | null = null
 
   if (input.promo_code) {
-    const promoValidation = await validatePromoCodeServer(input.promo_code, subtotal, authUserId)
-    if (!promoValidation.valid) {
-      throw new OrderValidationError(promoValidation.message)
+    const normalizedPromoCode = input.promo_code.toUpperCase().trim()
+    const promoValidation = await validatePromoCodeServer(normalizedPromoCode, subtotal, authUserId)
+    promoCode = normalizedPromoCode
+    if (promoValidation.valid) {
+      discountAmount = promoValidation.discount_amount
+      finalPrice = promoValidation.final_amount + deliveryFee
+    } else {
+      promoValidationError = promoValidation.message
     }
-    promoCode = input.promo_code.toUpperCase().trim()
-    discountAmount = promoValidation.discount_amount
-    finalPrice = promoValidation.final_amount + deliveryFee
   }
 
   const originalPrice = subtotal
@@ -543,7 +546,11 @@ export async function createOrder(
   } as const
 
   // 連點兩下、逾時後重送：10 分鐘內完全相同（含客人填寫內容）且仍待付款的單直接沿用，不再建第二張、不再重發通知。
-  const duplicate = await findRecentDuplicateOrder(orderData)
+  // 單次優惠碼若已隨原單核銷，先依原價與運費比對取回原單，避免重送被當成重複領用。
+  const duplicateQuery = promoValidationError
+    ? (({ final_price: _ignored, ...rest }) => rest)(orderData)
+    : orderData
+  const duplicate = await findRecentDuplicateOrder(duplicateQuery)
   if (duplicate) {
     let memberLinked = authUserId !== null && duplicate.user_id === authUserId
     let takenByOther = false
@@ -561,6 +568,10 @@ export async function createOrder(
       console.warn('[order] 重複送單，沿用既有訂單:', duplicate.order_id)
       return { orderId: duplicate.order_id, finalPrice: duplicate.final_price, memberLinked }
     }
+  }
+
+  if (promoValidationError) {
+    throw new OrderValidationError(promoValidationError)
   }
 
   // 已成立的最後一張訂單仍可取回，只有新單才需要名額。寫入時 RPC 會再次鎖定並檢查。
