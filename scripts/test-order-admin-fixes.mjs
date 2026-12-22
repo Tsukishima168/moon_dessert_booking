@@ -106,14 +106,23 @@ async function test(name, run) {
 }
 
 // ── 建單 ─────────────────────────────────────────────
-function shop({ user = null, fail, capacity = Infinity } = {}) {
-  const orders = [], events = [], state = { user };
-  const tables = { orders,
+function shop({ user = null, fail, capacity = Infinity, promoCodes = [] } = {}) {
+  const orders = [], events = [], promoUsages = [], state = { user };
+  let promoReservations = 0;
+  const tables = { orders, promo_codes: promoCodes, shop_promo_usages: promoUsages,
     menu_items: [{ id: 'menu', name: '測試蛋糕', is_available: true }],
     menu_variants: [{ id: 'variant', menu_item_id: 'menu', variant_name: '標準', price: 99 }] };
   const db = { ...memoryDb(tables, { fail }), rpc: (name, args) => {
     if (name === 'check_daily_capacity' && orders.length >= capacity) {
       return { data: [{ available: false, reason: '當日額滿' }], error: null };
+    }
+    if (name === 'reserve_shop_promo_usage') {
+      const promo = promoCodes.find(row => row.code === args.p_code);
+      promo.used_count = Number(promo.used_count ?? 0) + 1;
+      promoReservations += 1;
+      const id = `usage-${promoReservations}`;
+      promoUsages.push({ id, promo_code_id: promo.id, user_id: args.p_user_id, order_id: args.p_order_id, state: 'reserved' });
+      return Promise.resolve({ data: { ok: true, id }, error: null });
     }
     if (name !== 'insert_order_with_capacity_check') {
       return Promise.resolve({ data: [name === 'validate_reservation' ? { valid: true } : { available: true }], error: null });
@@ -143,8 +152,42 @@ function shop({ user = null, fail, capacity = Infinity } = {}) {
     }));
     return { status: response.status, claimCookie: (response.cookieWrites ?? []).some(([, , o]) => o.path === '/api/order/claim'), ...(await response.json()) };
   };
-  return { orders, events, state, send };
+  return { orders, events, state, send, getPromoReservations: () => promoReservations };
 }
+
+await test('單次優惠碼斷線重送可取回原訂單，更正內容或他人重送仍受限', async () => {
+  const promo = {
+    id: 'promo-once', code: 'ONCE', description: '', discount_type: 'fixed', discount_value: 20,
+    min_order_amount: 0, used_count: 0, max_uses: 1, valid_from: null, valid_until: null,
+    is_active: true, member_only: true, per_member_limit: 1,
+  };
+  const { send, orders, events, state, getPromoReservations } = shop({ user: { id: 'member-a' }, promoCodes: [promo] });
+  const first = await send({ promo_code: 'once' });
+  assert.equal(first.status, 200);
+  assert.equal(first.final_price, 79);
+  assert.equal(getPromoReservations(), 1);
+  // 同一位會員 10 分鐘內重送相同內容：即使優惠碼次數已用完，仍可取回原單且不重複核銷
+  const retry = await send({ promo_code: 'ONCE' });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.order_id, first.order_id);
+  assert.equal(retry.final_price, 79);
+  assert.equal(retry.member_linked, true);
+  assert.equal(orders.length, 1);
+  assert.deepEqual(events, [first.order_id]);
+  assert.equal(getPromoReservations(), 1);
+  // 更正備註視同新單，仍受單次優惠碼上限限制
+  const changed = await send({ promo_code: 'ONCE', delivery_notes: '更正備註' });
+  assert.equal(changed.status, 400);
+  assert.match(changed.message, /上限/);
+  // 其他會員或訪客不能藉由重送沿用 member-a 的訂單
+  for (const otherUser of [{ id: 'member-b' }, null]) {
+    state.user = otherUser;
+    const other = await send({ promo_code: 'ONCE' });
+    assert.equal(other.status, 400);
+    assert.match(other.message, /上限/);
+  }
+  assert.equal(orders.length, 1);
+});
 
 await test('最後一個名額可取回原訂單，更正後的新單仍受限', async () => {
   const { send, orders, events } = shop({ capacity: 1 });

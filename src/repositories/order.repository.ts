@@ -106,21 +106,31 @@ const normalizeText = (value: unknown): string => String(value ?? '').trim()
  * 查詢失敗回傳 null，由呼叫端照常建單，不能因為防重複而擋住正常下單。
  */
 export async function findRecentDuplicateOrder(
-  payload: Pick<InsertOrderPayload, 'phone' | 'pickup_time' | 'delivery_method' | 'final_price' | 'checkout_site' | 'items' | 'user_id' | typeof CUSTOMER_FIELDS[number]>
+  payload: Pick<InsertOrderPayload, 'phone' | 'pickup_time' | 'delivery_method' | 'checkout_site' | 'items' | 'user_id' | typeof CUSTOMER_FIELDS[number]> & {
+    final_price?: number
+    original_price?: number
+    delivery_fee?: number
+  }
 ): Promise<{ order_id: string; final_price: number; user_id: string | null } | null> {
   try {
     const adminClient = createAdminClient()
     const since = new Date(Date.now() - DUPLICATE_ORDER_WINDOW_MS).toISOString()
-    const { data, error } = await adminClient
+    let query = adminClient
       .from('orders')
       .select('order_id, final_price, items, user_id, customer_name, email, delivery_address, delivery_notes, promo_code')
       .eq('checkout_site', payload.checkout_site)
       .eq('phone', payload.phone)
       .eq('pickup_time', payload.pickup_time)
       .eq('delivery_method', payload.delivery_method)
-      .eq('final_price', payload.final_price)
       .eq('status', 'pending')
       .gte('created_at', since)
+    if (payload.final_price !== undefined) {
+      query = query.eq('final_price', payload.final_price)
+    } else {
+      if (payload.original_price !== undefined) query = query.eq('original_price', payload.original_price)
+      if (payload.delivery_fee !== undefined) query = query.eq('delivery_fee', payload.delivery_fee)
+    }
+    const { data, error } = await query
       .order('created_at', { ascending: false })
       .limit(5)
     if (error || !data) {
