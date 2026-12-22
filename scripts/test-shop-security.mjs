@@ -410,7 +410,35 @@ const createRoute = load('app/api/order/route.ts', {
 }, { ...env, NODE_ENV: 'production' });
 response = await createRoute.POST(request('/api/order', 'POST', orderInput));
 assert.equal(response.status, 200);
-assert.equal(response.cookieWrites.length, 1);
+assert.equal(response.cookieWrites.length, 2);
+const [claimName, claimValue, claimOptions] = response.cookieWrites[1];
+assert.equal(claimName, paymentTokens.orderPaymentCookieName(orderId, 'claim'));
+assert.equal(claimOptions.httpOnly && claimOptions.secure && claimOptions.sameSite === 'strict', true);
+assert.equal(claimOptions.path, '/api/order/claim');
+assert.equal(paymentTokens.verifyOrderPaymentToken(orderId, claimValue), false, 'claim token must not pay');
+assert.equal(paymentTokens.verifyOrderPaymentToken(orderId, response.cookieWrites[0][1], 'claim'), false, 'payment token must not claim');
+{
+  // 存進護照：要同站、已登入、有本單憑證；已屬於別人的訂單不改。
+  let member = null, owner = null;
+  const claimRoute = load('app/api/order/claim/route.ts', {
+    'next/server': next,
+    '@/lib/supabase-server': { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: member } }) } }) },
+    '@/src/repositories/order.repository': { claimGuestOrder: async (id, userId) => { assert.equal(id, orderId); owner ??= userId; return owner === userId; } },
+  }, env);
+  const claim = (cookies, origin, id = orderId) => claimRoute.POST(request('/api/order/claim', 'POST', { orderId: id }, origin, cookies));
+  const good = { [claimName]: claimValue };
+  assert.equal((await claim(good, 'https://evil.invalid')).status, 403);
+  assert.equal((await claim(good)).status, 401);
+  member = { id: 'member-a' };
+  assert.equal((await claim({})).status, 403);
+  assert.equal((await claim({ [paymentTokens.orderPaymentCookieName('ORD-OTHER', 'claim')]: claimValue }, undefined, 'ORD-OTHER')).status, 403);
+  assert.equal(owner, null);
+  assert.equal((await claim(good)).status, 200);
+  assert.equal((await claim(good)).status, 200);
+  member = { id: 'member-b' };
+  assert.equal((await claim(good)).status, 409);
+  assert.equal(owner, 'member-a');
+}
 const [cookieName, value, options] = response.cookieWrites[0];
 assert.equal(cookieName, paymentTokens.orderPaymentCookieName(orderId));
 assert.equal(paymentTokens.verifyOrderPaymentToken(orderId, value), true);

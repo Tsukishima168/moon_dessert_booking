@@ -10,6 +10,7 @@ import { TAIWAN_CITIES } from '@/lib/taiwan-data';
 import { isPickupOnlyItem } from '@/lib/delivery-type';
 import { supabase } from '@/lib/supabase'; // Import Supabase
 import { readShopAttribution, trackShopEvent, hasPurchaseBeenTracked, markPurchaseTracked } from '@/lib/shop-analytics';
+import SaveOrderToPassport from '@/components/SaveOrderToPassport';
 import { getResolvedUser, getServerSessionUser } from '@/lib/client-auth';
 import { openPassportLogin, PASSPORT_AUTH_COMPLETE_EVENT } from '@/src/lib/auth-storage';
 import {
@@ -46,6 +47,8 @@ interface PendingOrderSnapshot {
   items: Array<{ name: string; quantity: number; price: number }>;
   linePayUrl: string;
   lineMessage?: string;
+  /** false＝訪客下單，成功畫面會提供「存進護照」；舊快照沒有這個欄位就不顯示。 */
+  memberLinked?: boolean;
   createdAt: string;
 }
 
@@ -120,6 +123,7 @@ export default function CheckoutPage() {
   const submitLockRef = useRef(false);
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [orderSuccess, setOrderSuccess] = useState(false);
+  const [memberLinked, setMemberLinked] = useState<boolean | undefined>();
   const [orderId, setOrderId] = useState('');
   const [confirmedName, setConfirmedName] = useState('');
   const [confirmedAmount, setConfirmedAmount] = useState(0);
@@ -201,6 +205,7 @@ export default function CheckoutPage() {
       setSavedItems(Array.isArray(pending.items) ? pending.items : []);
       setLinePayUrl(pending.linePayUrl || '');
       setLineMessage(pending.lineMessage || '');
+      setMemberLinked(pending.memberLinked);
       setOrderSuccess(true);
       return true;
     } catch (error) {
@@ -213,6 +218,14 @@ export default function CheckoutPage() {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(PENDING_ORDER_STORAGE_KEY, JSON.stringify(snapshot));
   }, []);
+
+  const handleOrderSaved = () => {
+    setMemberLinked(true);
+    try {
+      const pending = JSON.parse(window.localStorage.getItem(PENDING_ORDER_STORAGE_KEY) || 'null');
+      if (pending) persistPendingOrder({ ...pending, memberLinked: true });
+    } catch { /* 只影響重新整理後的提示。 */ }
+  };
 
   const clearPendingOrder = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -787,6 +800,7 @@ export default function CheckoutPage() {
         setSavedItems(nextSavedItems);
         setLinePayUrl(lineUrl);
         setLineMessage(msg);
+        setMemberLinked(result.member_linked);
         persistPendingOrder({
           orderId: newOrderId,
           customerName: data.customer_name,
@@ -794,6 +808,7 @@ export default function CheckoutPage() {
           items: nextSavedItems,
           linePayUrl: lineUrl,
           lineMessage: msg,
+          memberLinked: result.member_linked,
           createdAt: new Date().toISOString(),
         });
         // 儲存姓名電話到 profile（登入用戶）
@@ -1045,6 +1060,9 @@ export default function CheckoutPage() {
               <p className="text-xs text-moon-muted">完成後請在 LINE 回傳後五碼</p>
             </div>
           )}
+
+          {memberLinked === false && <SaveOrderToPassport key={orderId} orderId={orderId} onSaved={handleOrderSaved} />}
+          {memberLinked && <p role="status" className="text-center text-xs text-moon-muted">這筆訂單已存在你的護照。</p>}
 
           <p className="text-center text-xs text-moon-muted">
             訂單通知使用您填寫的 Email。若未收到，請查看垃圾郵件或至會員中心確認。
