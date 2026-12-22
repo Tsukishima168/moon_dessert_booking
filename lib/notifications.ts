@@ -6,6 +6,7 @@ import { pickupTimeLabel } from '@/src/lib/order-scope';
 import { orderReadyTemplate } from './email/templates/order-ready';
 import { orderCancelledTemplate } from './email/templates/order-cancelled';
 import { fetchBusinessSettings } from '@/src/repositories/settings.repository';
+import { pickupLocationHtml } from '@/src/lib/store-contact';
 import { MBTI_PATTERN } from '@/src/lib/attribution';
 import {
   getStoreInfo,
@@ -133,13 +134,15 @@ export async function sendCustomerEmail(data: {
       <pre style="font-family:inherit;white-space:pre-wrap;font-size:14px;">${escapeEmailText(itemsList)}</pre>
       <p>取貨／配送時間：<b>${escapeEmailText(data.pickupTime)}</b></p>
       ${data.deliveryMethod === 'delivery' ? `<p>配送地址：${escapeEmailText(data.deliveryAddress)}</p>` : '<p>取貨方式：門市自取</p>'}
+      ${data.deliveryNotes?.trim() ? `<p>備註：${escapeEmailText(data.deliveryNotes.trim())}</p>` : ''}
     </div>
-    <div style="background:#fffdf8;border:1px solid #d8d7c4;border-radius:12px;padding:20px;margin-top:20px;">
+    ${data.deliveryMethod === 'delivery' ? '' : pickupLocationHtml}
+    ${payment.methods.bank_transfer ? `<div style="background:#fffdf8;border:1px solid #d8d7c4;border-radius:12px;padding:20px;margin-top:20px;">
       <h2 style="margin-top:0;font-size:16px;">匯款資訊</h2>
       <p>銀行代碼：${escapeEmailText(bankLabel)}</p>
       <p>帳號：<b>${escapeEmailText(bankAccount)}</b></p>
       <p style="color:#5f6856;">請依訂單畫面的付款資訊完成匯款，並透過 LINE 提供訂單編號與帳號後五碼供我們核對。付款狀態不明時，請先確認原訂單，避免重複付款。</p>
-    </div>
+    </div>` : ''}
     <div style="margin-top:24px;">
       <a href="https://shop.kiwimu.com/account" style="background:#1f3527;color:#f5f0e8;padding:14px 20px;text-decoration:none;border-radius:12px;font-weight:600;display:inline-block;">前往會員中心</a>
       <p style="font-size:14px;color:#5f6856;">有訂單或取貨問題，請透過 <a href="https://line.me/R/ti/p/%40kiwimu" style="color:#1f3527;">LINE 官方帳號</a> 聯繫我們。</p>
@@ -181,7 +184,7 @@ export async function notifyNewOrder(data: {
       { name: '💰 訂單金額', value: fieldText(`$${data.totalPrice} ${data.promoCode ? `(已折抵 $${data.discountAmount})` : ''}`), inline: true },
       ...(mbtiType ? [{ name: '🧭 MBTI 型別', value: mbtiType, inline: true }] : []),
       { name: '\u200b', value: '\u200b', inline: false },
-      { name: isDelivery ? '🚚 配送資訊' : '🏪 自取資訊', value: fieldText(isDelivery ? `地址: ${data.deliveryAddress}\n備註: ${data.deliveryNotes || '無'}` : '門市自取'), inline: true },
+      { name: isDelivery ? '🚚 配送資訊' : '🏪 自取資訊', value: fieldText(isDelivery ? `地址: ${data.deliveryAddress}\n備註: ${data.deliveryNotes || '無'}` : `門市自取\n備註: ${data.deliveryNotes || '無'}`), inline: true },
       { name: '📅 時間', value: fieldText(data.pickupTime), inline: true },
       { name: '\u200b', value: '\u200b', inline: false },
       { name: '訂購商品', value: fieldText(data.items.map(formatDiscordItemLine).join('\n')) },
@@ -372,6 +375,7 @@ export async function sendPickupReminderEmail(data: {
     <p>明天是您預約來店取甜點的日子。</p>
     <p>預約時間（台灣時間） <strong>${time}</strong></p>
     <p>訂單編號 ${escapeEmailText(data.orderId)}</p>
+    ${pickupLocationHtml}
     <p>若已與門市更改時間或取消，請以門市最後確認的安排為準。</p>`;
   const key = `pickup/${data.checkoutSite}/${data.orderId}/${data.pickupTime.slice(0, 10)}`;
   return (await sendEmailDetailed(data.to, '月島甜點｜明日取貨提醒', html, key)).ok;

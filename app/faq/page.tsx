@@ -121,7 +121,7 @@ const FAQ_GROUPS: { title: string; items: FaqItem[] }[] = [
     items: [
       {
         q: '甜點怎麼保存？可以放多久？',
-        a: '保存方式、成分與過敏原，請私訊 LINE（https://lin.ee/MndRHE2）詢問，並提供品名；不同品項的保存溫度與期限不同，取貨時也會提供保存說明。',
+        a: '保存方式、成分與過敏原，請私訊 LINE（https://line.me/R/ti/p/@kiwimu）詢問，並提供品名；不同品項的保存溫度與期限不同，取貨時也會提供保存說明。',
       },
       {
         q: '可以客製化甜點嗎（插卡、蠟燭、寫字等）？',

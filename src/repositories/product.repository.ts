@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase-server'
+import { createAdminClient } from '@/lib/supabase-admin'
 import type { DateAvailability } from '@/lib/supabase'
 import {
   evaluateMenuItemAvailability,
@@ -24,7 +25,8 @@ export async function checkDailyCapacity(
   date: string,
   deliveryMethod: string
 ): Promise<CapacityResult | null> {
-  const supabase = await createClient()
+  // 訪客身分受 orders RLS 限制，永遠數到 0 筆，滿單日會誤顯示可訂；計數改由伺服器身分執行。
+  const supabase = createAdminClient()
   const { data, error } = await supabase.rpc('check_daily_capacity', {
     check_date: date,
     delivery_method_param: deliveryMethod,
@@ -132,7 +134,8 @@ export async function findAvailableDates(
   endDate: string,
   deliveryMethod: 'pickup' | 'delivery'
 ): Promise<DateAvailability[]> {
-  const supabase = await createClient()
+  // 同 checkDailyCapacity：訪客身分數不到訂單。
+  const supabase = createAdminClient()
   const { data, error } = await supabase.rpc('get_available_dates', {
     start_date: startDate,
     end_date: endDate,
