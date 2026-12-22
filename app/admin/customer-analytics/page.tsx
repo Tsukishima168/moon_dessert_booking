@@ -117,6 +117,7 @@ export default function CustomerAnalyticsPage() {
 
                 <Journey range={timeRange} />
                 {stats && (<>
+                    <p className="mb-3 text-sm text-moon-muted">以下客戶統計與分群僅計算商城訂單，不含地圖訂單。</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                         <div className="border border-moon-border bg-moon-dark/70 p-6 group hover:border-moon-accent/50 transition-colors">
                             <div className="flex items-start justify-between">

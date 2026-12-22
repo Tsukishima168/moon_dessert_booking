@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { LoadingState } from '@/components/shared/loading-state';
 import { PageHeader } from '@/components/shared/page-header';
 import ExtendedSettings from '@/components/admin/settings/ExtendedSettings';
+import { numberInputValue, parseNumberInput, validateSettingNumbers } from '@/src/lib/settings-validation';
 
 interface ReservationRules {
     min_advance_days: number;
@@ -49,6 +50,11 @@ export default function SettingsPage() {
     };
 
     const updateSetting = async (key: string, value: any) => {
+        const invalid = validateSettingNumbers(key, value);
+        if (invalid) {
+            setMessage(`❌ 尚未儲存：${invalid}`);
+            return;
+        }
         setSaving(true);
         setMessage('');
 
@@ -165,8 +171,8 @@ export default function SettingsPage() {
                                 type="number"
                                 min="0"
                                 max="30"
-                                value={settings.reservation_rules.min_advance_days}
-                                onChange={(e) => handleReservationRulesChange('min_advance_days', parseInt(e.target.value))}
+                                value={numberInputValue(settings.reservation_rules.min_advance_days)}
+                                onChange={(e) => handleReservationRulesChange('min_advance_days', parseNumberInput(e.target.value))}
                                 className="w-full bg-moon-black border border-moon-border px-4 py-3 text-moon-text focus:outline-hidden focus:border-moon-accent"
                             />
                             <p className="text-xs text-moon-muted/60 mt-1">
@@ -183,8 +189,8 @@ export default function SettingsPage() {
                                 type="number"
                                 min="1"
                                 max="365"
-                                value={settings.reservation_rules.max_advance_days}
-                                onChange={(e) => handleReservationRulesChange('max_advance_days', parseInt(e.target.value))}
+                                value={numberInputValue(settings.reservation_rules.max_advance_days)}
+                                onChange={(e) => handleReservationRulesChange('max_advance_days', parseNumberInput(e.target.value))}
                                 className="w-full bg-moon-black border border-moon-border px-4 py-3 text-moon-text focus:outline-hidden focus:border-moon-accent"
                             />
                             <p className="text-xs text-moon-muted/60 mt-1">
@@ -220,8 +226,8 @@ export default function SettingsPage() {
                                     type="number"
                                     min="0"
                                     max="100"
-                                    value={settings.reservation_rules.rush_order_fee_percentage}
-                                    onChange={(e) => handleReservationRulesChange('rush_order_fee_percentage', parseInt(e.target.value))}
+                                    value={numberInputValue(settings.reservation_rules.rush_order_fee_percentage)}
+                                    onChange={(e) => handleReservationRulesChange('rush_order_fee_percentage', parseNumberInput(e.target.value))}
                                     className="w-full bg-moon-black border border-moon-border px-4 py-3 text-moon-text focus:outline-hidden focus:border-moon-accent"
                                 />
                                 <p className="text-xs text-moon-muted/60 mt-1">
@@ -259,8 +265,8 @@ export default function SettingsPage() {
                                 type="number"
                                 min="1"
                                 max="100"
-                                value={settings.daily_capacity.default_limit}
-                                onChange={(e) => handleDailyCapacityChange(parseInt(e.target.value))}
+                                value={numberInputValue(settings.daily_capacity.default_limit)}
+                                onChange={(e) => handleDailyCapacityChange(parseNumberInput(e.target.value))}
                                 className="w-full bg-moon-black border border-moon-border px-4 py-3 text-moon-text focus:outline-hidden focus:border-moon-accent"
                             />
                             <p className="text-xs text-moon-muted/60 mt-1">

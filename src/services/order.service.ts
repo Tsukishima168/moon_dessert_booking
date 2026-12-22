@@ -3,7 +3,7 @@ import { isOrderablePrice, isStoreOnlyCategory } from '@/lib/orderable'
 import { isPickupOnlyItem } from '@/lib/delivery-type'
 import { createAdminClient } from '@/lib/supabase-admin'
 import type { OrderItem, PromoCodeValidation } from '@/lib/supabase'
-import { findRecentDuplicateOrder, insertOrder } from '@/src/repositories/order.repository'
+import { claimGuestOrder, findRecentDuplicateOrder, insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
 import { after } from 'next/server'
 import { DAY_BLOCK_MESSAGE, DELIVERY_TIME_SLOTS, getDayBlock, isDateKey, pickupSlotsFor } from '@/src/lib/business-days'
@@ -48,6 +48,8 @@ export interface CreateOrderInput {
 export interface CreateOrderResult {
   orderId: string
   finalPrice: number
+  /** 訂單實際上是否已屬於這位登入會員 */
+  memberLinked: boolean
 }
 
 export class OrderValidationError extends Error {
@@ -527,11 +529,25 @@ export async function createOrder(
     status: 'pending',
   } as const
 
-  // 連點兩下、逾時後重送：10 分鐘內完全相同且仍待付款的單直接沿用，不再建第二張、不再重發通知。
+  // 連點兩下、逾時後重送：10 分鐘內完全相同（含客人填寫內容）且仍待付款的單直接沿用，不再建第二張、不再重發通知。
   const duplicate = await findRecentDuplicateOrder(orderData)
   if (duplicate) {
-    console.warn('[order] 重複送單，沿用既有訂單:', duplicate.order_id)
-    return { orderId: duplicate.order_id, finalPrice: duplicate.final_price }
+    let memberLinked = authUserId !== null && duplicate.user_id === authUserId
+    let takenByOther = false
+    // 先以訪客送單、登入後又重送：把原訂單補上會員（只補空值），不另建一張。
+    if (authUserId && !memberLinked) {
+      try {
+        memberLinked = await claimGuestOrder(duplicate.order_id, authUserId)
+        takenByOther = !memberLinked
+      } catch (error) {
+        // 訂單已成立，只是還沒綁定：回報未綁定，客人可在完成頁再按一次「存進護照」。
+        console.error('[order] 沿用訂單時補會員失敗:', error)
+      }
+    }
+    if (!takenByOther) {
+      console.warn('[order] 重複送單，沿用既有訂單:', duplicate.order_id)
+      return { orderId: duplicate.order_id, finalPrice: duplicate.final_price, memberLinked }
+    }
   }
 
   // ── 寫入邊界：從 insertOrder 被呼叫起，任何失敗都不能斷言「訂單沒成立」 ──
@@ -585,7 +601,11 @@ export async function createOrder(
       await dispatch()
     }
 
-    return { orderId: createdOrder.order_id, finalPrice }
+    return {
+      orderId: createdOrder.order_id,
+      finalPrice,
+      memberLinked: authUserId !== null && createdOrder.user_id === authUserId,
+    }
   } catch (error) {
     // 寫入已成功，但回傳前拋錯：訂單其實已成立，同樣不能對顧客說「尚未成立」
     throw new OrderPersistenceUncertainError('訂單已寫入但後續處理失敗', { cause: error })

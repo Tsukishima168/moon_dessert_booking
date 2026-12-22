@@ -24,6 +24,7 @@ export interface AdminOrder {
   delivery_fee: number
   delivery_notes: string | null
   checkout_site: AdminSite
+  user_id: string | null
   source_from: string
   admin_notes: string | null
   status: string
@@ -92,20 +93,27 @@ function stableStringify(value: unknown): string {
 /** 同一位客人短時間內重送同一張單時，沿用既有訂單的時間窗（毫秒） */
 export const DUPLICATE_ORDER_WINDOW_MS = 10 * 60 * 1000
 
+/** 客人自己填的內容：任何一項不同就是更正過的新訂單，不能沿用舊單（例如補上過敏備註）。 */
+const CUSTOMER_FIELDS = ['customer_name', 'email', 'delivery_address', 'delivery_notes', 'promo_code'] as const
+
+/** null、空字串、前後空白視為相同 */
+const normalizeText = (value: unknown): string => String(value ?? '').trim()
+
 /**
- * 找 10 分鐘內同電話、同取貨時間、同取貨方式、同金額、同品項、仍待付款的商城訂單。
+ * 找 10 分鐘內同電話、同取貨時間、同取貨方式、同金額、同品項、同客人填寫內容、仍待付款的商城訂單。
  * 用來擋連點、逾時重送造成的重複訂單（重複會多發 Discord 與確認信）。
+ * 已屬於會員的訂單只回給同一位會員；沒有會員的訂單由呼叫端決定是否認領。
  * 查詢失敗回傳 null，由呼叫端照常建單，不能因為防重複而擋住正常下單。
  */
 export async function findRecentDuplicateOrder(
-  payload: Pick<InsertOrderPayload, 'phone' | 'pickup_time' | 'delivery_method' | 'final_price' | 'checkout_site' | 'items'>
-): Promise<{ order_id: string; final_price: number } | null> {
+  payload: Pick<InsertOrderPayload, 'phone' | 'pickup_time' | 'delivery_method' | 'final_price' | 'checkout_site' | 'items' | 'user_id' | typeof CUSTOMER_FIELDS[number]>
+): Promise<{ order_id: string; final_price: number; user_id: string | null } | null> {
   try {
     const adminClient = createAdminClient()
     const since = new Date(Date.now() - DUPLICATE_ORDER_WINDOW_MS).toISOString()
     const { data, error } = await adminClient
       .from('orders')
-      .select('order_id, final_price, items')
+      .select('order_id, final_price, items, user_id, customer_name, email, delivery_address, delivery_notes, promo_code')
       .eq('checkout_site', payload.checkout_site)
       .eq('phone', payload.phone)
       .eq('pickup_time', payload.pickup_time)
@@ -120,8 +128,14 @@ export async function findRecentDuplicateOrder(
       return null
     }
     const wanted = stableStringify(payload.items)
-    const match = data.find((row) => stableStringify(row.items) === wanted)
-    return match ? { order_id: String(match.order_id), final_price: Number(match.final_price) } : null
+    const match = data.find((row) =>
+      stableStringify(row.items) === wanted &&
+      CUSTOMER_FIELDS.every((field) => normalizeText(row[field]) === normalizeText(payload[field])) &&
+      (row.user_id == null || row.user_id === payload.user_id)
+    )
+    return match
+      ? { order_id: String(match.order_id), final_price: Number(match.final_price), user_id: match.user_id ?? null }
+      : null
   } catch (error) {
     console.error('重複訂單查詢失敗（照常建單）:', error)
     return null

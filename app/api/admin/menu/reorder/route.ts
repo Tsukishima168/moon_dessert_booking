@@ -24,14 +24,25 @@ export async function PATCH(req: NextRequest) {
 
     const adminClient = createAdminClient()
 
-    await Promise.all(
+    const results = await Promise.all(
       items.map(({ id, sort_order }) =>
         adminClient
           .from('menu_items')
           .update({ sort_order })
           .eq('id', id)
+          .select('id')
       )
     )
+
+    // Supabase 更新失敗不會丟例外；沒更新到任何一列（商品已刪除）也算失敗。
+    const failed = items.filter((_, index) => results[index].error || !results[index].data?.length)
+    if (failed.length > 0) {
+      console.error('PATCH /api/admin/menu/reorder 部分失敗:', failed.map((item) => item.id), results.find((r) => r.error)?.error)
+      return NextResponse.json(
+        { error: `有 ${failed.length} 項排序沒有存成功，請重新整理後再試`, failed_ids: failed.map((item) => item.id) },
+        { status: 500 }
+      )
+    }
 
     return NextResponse.json({ success: true })
   } catch (error) {

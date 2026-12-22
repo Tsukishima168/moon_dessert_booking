@@ -39,6 +39,13 @@ function toTaipeiEndBound(value: string): string {
   return DATE_ONLY_PATTERN.test(value) ? `${value}T23:59:59.999+08:00` : value
 }
 
+/** 建立時間改成台灣時間（YYYY-MM-DD HH:mm:ss），資料庫存的是 UTC */
+function toTaipeiDateTime(value: string | null | undefined): string {
+  const date = new Date(value ?? '')
+  if (Number.isNaN(date.getTime())) return value ?? ''
+  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ')
+}
+
 function buildItemsSummary(items: ExportOrderItem[]): string {
   return items
     .map(item => {
@@ -109,7 +116,7 @@ export async function GET(request: NextRequest) {
 
     const rows = orders.map(o => [
       csvEscape(o.order_id),
-      csvEscape(o.created_at),
+      csvEscape(toTaipeiDateTime(o.created_at)),
       csvEscape(o.customer_name),
       csvEscape(o.phone),
       csvEscape(o.pickup_time),
