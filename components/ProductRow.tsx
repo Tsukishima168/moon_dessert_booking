@@ -10,6 +10,7 @@ import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
 import { getDeliveryTypeLabel, isPickupOnlyItem } from '@/lib/delivery-type';
 import { getOrderableVariants, isStoreOnlyCategory } from '@/lib/orderable';
+import { formatPrice } from '@/lib/format-price';
 
 interface ProductRowProps {
     item: MenuItemWithVariants;
@@ -126,7 +127,7 @@ export default function ProductRow({ item, displayOnly = false, index = 0, deliv
                         {item.name}
                     </h3>
                     {item.category && (
-                        <span className="text-xs text-moon-muted/50 tracking-widest shrink-0 hidden lg:inline">
+                        <span className="text-xs text-moon-muted tracking-widest shrink-0 hidden lg:inline">
                             {productCategoryLabel(item.category)}
                         </span>
                     )}
@@ -142,13 +143,13 @@ export default function ProductRow({ item, displayOnly = false, index = 0, deliv
                     )}
                 </div>
                 {item.description && (
-                    <p className="text-xs text-moon-muted/70 leading-relaxed line-clamp-1 lg:line-clamp-2">
+                    <p className="text-xs text-moon-muted leading-relaxed line-clamp-1 lg:line-clamp-2">
                         {item.description}
                     </p>
                 )}
                 <Link
                     href={productHref}
-                    className="text-xs text-moon-muted/60 hover:text-moon-accent tracking-wider mt-1 inline-block transition-colors"
+                    className="text-xs text-moon-muted hover:text-moon-accent tracking-wider mt-1 inline-block transition-colors"
                 >
                     查看詳情 →
                 </Link>
@@ -169,7 +170,7 @@ export default function ProductRow({ item, displayOnly = false, index = 0, deliv
                                         : 'border-moon-border/60 text-moon-muted hover:border-moon-muted/60'
                                     }`}
                             >
-                                {variant.variant_name} · ${variant.price}
+                                {variant.variant_name} · {formatPrice(variant.price)}
                             </button>
                         ))}
                     </div>
@@ -184,8 +185,7 @@ export default function ProductRow({ item, displayOnly = false, index = 0, deliv
 
                 {/* 價格 */}
                 {(!storeOnly || (selectedVariant?.price ?? item.price) > 0) && <div className="text-lg lg:text-xl font-light text-moon-accent tracking-wide whitespace-nowrap">
-                    <span className="text-xs mr-0.5">$</span>
-                    {selectedVariant?.price ?? item.price}
+                    {formatPrice(selectedVariant?.price ?? item.price)}
                 </div>}
 
                 {/* 操作區 */}

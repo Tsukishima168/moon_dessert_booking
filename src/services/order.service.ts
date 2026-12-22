@@ -3,7 +3,7 @@ import { isOrderablePrice, isStoreOnlyCategory } from '@/lib/orderable'
 import { isPickupOnlyItem } from '@/lib/delivery-type'
 import { createAdminClient } from '@/lib/supabase-admin'
 import type { OrderItem, PromoCodeValidation } from '@/lib/supabase'
-import { findRecentDuplicateOrder, insertOrder } from '@/src/repositories/order.repository'
+import { claimGuestOrder, findRecentDuplicateOrder, insertOrder } from '@/src/repositories/order.repository'
 import { EventBus } from '@/src/lib/event-bus'
 import { after } from 'next/server'
 import { DAY_BLOCK_MESSAGE, DELIVERY_TIME_SLOTS, getDayBlock, isDateKey, pickupSlotsFor } from '@/src/lib/business-days'
@@ -16,6 +16,7 @@ import {
 } from '@/src/lib/menu-availability'
 import { getDeliverySettings, getOrderRules, getBusinessHours } from '@/src/services/settings.service'
 import { sanitizeOrderAttribution, clampAttributionField } from '@/src/lib/attribution'
+import { formatPrice } from '@/lib/format-price'
 import { validateCheckoutPromo, reserveCheckoutPromo, releaseCheckoutPromo, PromotionUnavailableError } from '@/src/services/promo-checkout.service'
 
 export interface CreateOrderInput {
@@ -48,6 +49,8 @@ export interface CreateOrderInput {
 export interface CreateOrderResult {
   orderId: string
   finalPrice: number
+  /** 訂單實際上是否已屬於這位登入會員 */
+  memberLinked: boolean
 }
 
 export class OrderValidationError extends Error {
@@ -159,6 +162,8 @@ function calculateDeliveryFee(
   return freeDeliveryThreshold > 0 && subtotal >= freeDeliveryThreshold ? 0 : deliveryFee
 }
 
+export const MAX_QUANTITY = 1000
+
 async function recalculateOrderPricing(items: OrderItem[]) {
   const adminClient = createAdminClient()
 
@@ -184,6 +189,7 @@ async function recalculateOrderPricing(items: OrderItem[]) {
   const menuItemRows = (menuItems ?? []) as MenuItemRow[]
   const variants = (menuVariants ?? []) as MenuVariantRow[]
 
+  const quantities = new Map<string, number>()
   const canonicalItems: CanonicalOrderItem[] = items.map((item) => {
     if (!Number.isInteger(item.quantity) || item.quantity < 1) {
       throw new OrderValidationError(`商品「${item.name}」數量格式錯誤`)
@@ -238,11 +244,18 @@ async function recalculateOrderPricing(items: OrderItem[]) {
       throw new OrderValidationError(`商品「${matchedMenuItem.name}」為門市限定，無法線上訂購`)
     }
 
+    // 同品項拆列、不同規格或以名稱配對，都按資料庫的商品 ID 合計。
+    const quantity = (quantities.get(matchedMenuItem.id) ?? 0) + item.quantity
+    if (quantity > MAX_QUANTITY) {
+      throw new OrderValidationError(`商品「${matchedMenuItem.name}」一次最多訂 ${MAX_QUANTITY} 份，數量較多請直接用 LINE 聯絡我們`)
+    }
+    quantities.set(matchedMenuItem.id, quantity)
+
     return {
-      ...item,
+      quantity: item.quantity,
       id: `${matchedMenuItem.id}-${matchedVariant.id}`,
       name: matchedMenuItem.name,
-      variant_name: matchedVariant.variant_name ?? item.variant_name ?? '標準',
+      variant_name: matchedVariant.variant_name ?? '標準',
       price: canonicalPrice,
       menu_item_id: matchedMenuItem.id,
       variant_id: matchedVariant.id,
@@ -280,7 +293,7 @@ async function validateOrderAvailability(
   pickupTime: unknown,
   normalizedDeliveryMethod: 'pickup' | 'delivery',
   items: CanonicalOrderItem[]
-): Promise<'pickup' | 'delivery'> {
+): Promise<string> {
   const { date: pickupDate, slot } = parsePickupTime(pickupTime)
   await assertNotClosedDay(pickupDate, normalizedDeliveryMethod)
   assertTimeSlot(pickupDate, slot, normalizedDeliveryMethod)
@@ -304,24 +317,6 @@ async function validateOrderAvailability(
     throw new OrderValidationError(reservation?.reason ?? '此日期目前無法預訂')
   }
 
-  const { data: capacityData, error: capacityError } = await adminClient.rpc(
-    'check_daily_capacity',
-    {
-      check_date: pickupDate,
-      delivery_method_param: normalizedDeliveryMethod,
-    }
-  )
-
-  if (capacityError) {
-    console.error('[validateOrderAvailability] check_daily_capacity error:', capacityError)
-    throw new Error('無法驗證當日產能，請稍後再試')
-  }
-
-  const capacity = getFirstRpcRow<CapacityValidationRow>(capacityData)
-  if (!capacity?.available) {
-    throw new OrderValidationError(capacity?.reason ?? '當日已無可用名額')
-  }
-
   const currentTime = new Date().toISOString()
   const uniqueMenuItemIds = [...new Set(items.map((item) => item.menu_item_id))]
   for (const menuItemId of uniqueMenuItemIds) {
@@ -336,7 +331,27 @@ async function validateOrderAvailability(
     }
   }
 
-  return normalizedDeliveryMethod
+  return `${pickupDate} ${slot}`
+}
+
+async function validateNewOrderCapacity(pickupDate: string, normalizedDeliveryMethod: 'pickup' | 'delivery') {
+  const { data: capacityData, error: capacityError } = await createAdminClient().rpc(
+    'check_daily_capacity',
+    {
+      check_date: pickupDate,
+      delivery_method_param: normalizedDeliveryMethod,
+    }
+  )
+
+  if (capacityError) {
+    console.error('[validateNewOrderCapacity] check_daily_capacity error:', capacityError)
+    throw new Error('無法驗證當日產能，請稍後再試')
+  }
+
+  const capacity = getFirstRpcRow<CapacityValidationRow>(capacityData)
+  if (!capacity?.available) {
+    throw new OrderValidationError(capacity?.reason ?? '當日已無可用名額')
+  }
 }
 
 async function checkMenuItemAvailabilityForOrder(
@@ -428,7 +443,7 @@ export async function createOrder(
 
   if (orderRules.minimum_order_amount > 0 && subtotal < orderRules.minimum_order_amount) {
     throw new OrderValidationError(
-      `本店最低消費金額為 $${orderRules.minimum_order_amount}`
+      `本店最低消費金額為 ${formatPrice(orderRules.minimum_order_amount)}`
     )
   }
 
@@ -449,7 +464,7 @@ export async function createOrder(
     }
   }
 
-  await validateOrderAvailability(
+  const pickupTime = await validateOrderAvailability(
     input.pickup_time,
     normalizedDeliveryMethod,
     canonicalItems
@@ -501,7 +516,7 @@ export async function createOrder(
     customer_name: input.customer_name,
     phone: input.phone,
     email: input.email ?? null,
-    pickup_time: input.pickup_time,
+    pickup_time: pickupTime,
     items: storedItems,
     total_price: finalPrice,
     original_price: originalPrice,
@@ -527,12 +542,29 @@ export async function createOrder(
     status: 'pending',
   } as const
 
-  // 連點兩下、逾時後重送：10 分鐘內完全相同且仍待付款的單直接沿用，不再建第二張、不再重發通知。
+  // 連點兩下、逾時後重送：10 分鐘內完全相同（含客人填寫內容）且仍待付款的單直接沿用，不再建第二張、不再重發通知。
   const duplicate = await findRecentDuplicateOrder(orderData)
   if (duplicate) {
-    console.warn('[order] 重複送單，沿用既有訂單:', duplicate.order_id)
-    return { orderId: duplicate.order_id, finalPrice: duplicate.final_price }
+    let memberLinked = authUserId !== null && duplicate.user_id === authUserId
+    let takenByOther = false
+    // 先以訪客送單、登入後又重送：把原訂單補上會員（只補空值），不另建一張。
+    if (authUserId && !memberLinked) {
+      try {
+        memberLinked = await claimGuestOrder(duplicate.order_id, authUserId)
+        takenByOther = !memberLinked
+      } catch (error) {
+        // 訂單已成立，只是還沒綁定：回報未綁定，客人可在完成頁再按一次「存進護照」。
+        console.error('[order] 沿用訂單時補會員失敗:', error)
+      }
+    }
+    if (!takenByOther) {
+      console.warn('[order] 重複送單，沿用既有訂單:', duplicate.order_id)
+      return { orderId: duplicate.order_id, finalPrice: duplicate.final_price, memberLinked }
+    }
   }
+
+  // 已成立的最後一張訂單仍可取回，只有新單才需要名額。寫入時 RPC 會再次鎖定並檢查。
+  await validateNewOrderCapacity(pickupTime.slice(0, 10), normalizedDeliveryMethod)
 
   // ── 寫入邊界：從 insertOrder 被呼叫起，任何失敗都不能斷言「訂單沒成立」 ──
   // RPC 可能已提交、只是回應失敗；唯一能確定「沒寫入」的是 P0001（函式內 raise exception，交易已回滾）。
@@ -585,7 +617,11 @@ export async function createOrder(
       await dispatch()
     }
 
-    return { orderId: createdOrder.order_id, finalPrice }
+    return {
+      orderId: createdOrder.order_id,
+      finalPrice,
+      memberLinked: authUserId !== null && createdOrder.user_id === authUserId,
+    }
   } catch (error) {
     // 寫入已成功，但回傳前拋錯：訂單其實已成立，同樣不能對顧客說「尚未成立」
     throw new OrderPersistenceUncertainError('訂單已寫入但後續處理失敗', { cause: error })

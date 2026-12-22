@@ -6,6 +6,7 @@ import type { MenuItemWithVariants } from '@/lib/supabase';
 import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
 import { getOrderableVariants, isStoreOnlyCategory } from '@/lib/orderable';
+import { formatPrice } from '@/lib/format-price';
 
 interface ProductPageActionsProps {
   item: Pick<MenuItemWithVariants, 'id' | 'name' | 'image_url' | 'is_available' | 'variants' | 'category'>;
@@ -94,7 +95,7 @@ export default function ProductPageActions({ item }: ProductPageActionsProps) {
                     : 'border-moon-border/60 text-moon-muted hover:border-moon-muted/60'
                   }`}
               >
-                {variant.variant_name} · ${variant.price}
+                {variant.variant_name} · {formatPrice(variant.price)}
               </button>
             ))}
           </div>
@@ -131,7 +132,7 @@ export default function ProductPageActions({ item }: ProductPageActionsProps) {
             }`}
         >
           <ShoppingCart size={14} />
-          {added ? '已加入購物車' : `加入購物車 · $${selectedVariant ? selectedVariant.price * quantity : ''}`}
+          {added ? '已加入購物車' : `加入購物車 · ${selectedVariant ? formatPrice(selectedVariant.price * quantity) : ''}`}
         </button>
       </div>
     </div>

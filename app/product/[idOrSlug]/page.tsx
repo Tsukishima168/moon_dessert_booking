@@ -15,6 +15,7 @@ import type { MenuItemWithVariants } from '@/lib/supabase';
 import { getDeliveryTypeLabel, isPickupOnlyItem } from '@/lib/delivery-type';
 import { getOrderableVariants, isOrderablePrice, isStoreOnlyCategory } from '@/lib/orderable';
 import { getDeliverySettings } from '@/src/services/settings.service';
+import { formatPrice } from '@/lib/format-price';
 
 // 商品資料（含價格/庫存）可能隨時變動，不做靜態快取，每次請求即時查詢。
 export const dynamic = 'force-dynamic';
@@ -264,8 +265,7 @@ export default async function ProductPage({ params }: ProductPageParams) {
                   <span className="text-base sm:text-lg">{isStoreSupplied ? '門市供應' : '門市限定'}</span>
                 ) : (
                   <>
-                    <span className="text-xs mr-1">$</span>
-                    {minPrice}
+                    {formatPrice(minPrice)}
                     {orderableVariantCount > 1 && (
                       <span className="text-xs text-moon-muted ml-2">起</span>
                     )}

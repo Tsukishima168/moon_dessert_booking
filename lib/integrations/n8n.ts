@@ -51,28 +51,21 @@ export function buildItemsSummary(items: SyncOrderItem[]): string {
 }
 
 /**
- * Dead-letter 日誌：webhook 最終失敗時記錄完整資訊
+ * Dead-letter 日誌：webhook 最終失敗時只留訂單編號與錯誤，不寫客人姓名、電話、Email
  * 後續可對接 DB、Sheet 分頁、或外部通知
  */
 function logDeadLetter(
   eventType: OrderSyncEventType,
-  payload: OrderSyncPayload,
+  orderId: string,
   error: unknown,
   attempts: number
 ) {
   const deadLetter = {
     timestamp: new Date().toISOString(),
     event_type: eventType,
-    order_id: payload.order_id,
+    order_id: orderId,
     attempts,
     error: error instanceof Error ? error.message : String(error),
-    payload_snapshot: {
-      status: payload.status,
-      customer_name: payload.customer_name,
-      phone: payload.phone,
-      total_price: payload.total_price,
-      items_summary: buildItemsSummary(payload.items),
-    },
   };
 
   console.error(
@@ -175,6 +168,6 @@ export async function syncOrderEventToN8n(
   }
 
   // 所有重試都失敗 — 寫入 dead-letter
-  logDeadLetter(eventType, payload, lastError, MAX_RETRIES + 1);
+  logDeadLetter(eventType, payload.order_id, lastError, MAX_RETRIES + 1);
   return false;
 }

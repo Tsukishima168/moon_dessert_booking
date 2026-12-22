@@ -7,6 +7,7 @@ import { Plus, Minus } from 'lucide-react';
 import { MenuItemWithVariants } from '@/lib/supabase';
 import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
+import { formatPrice } from '@/lib/format-price';
 
 interface ProductCardProps {
   item: MenuItemWithVariants;
@@ -131,7 +132,7 @@ export default function ProductCard({ item, displayOnly = false }: ProductCardPr
                   `}
                 >
                   <div>{variant.variant_name}</div>
-                  <div className="font-light">${variant.price}</div>
+                  <div className="font-light">{formatPrice(variant.price)}</div>
                 </button>
               ))}
             </div>
@@ -140,7 +141,7 @@ export default function ProductCard({ item, displayOnly = false }: ProductCardPr
 
         {/* 價格 */}
         <div className="text-xl sm:text-2xl font-light text-moon-accent mb-3 sm:mb-4 tracking-wide">
-          <span className="text-base sm:text-lg mr-1">$</span>{selectedVariant.price}
+          {formatPrice(selectedVariant.price)}
         </div>
 
         {/* 僅門市供應提示 */}

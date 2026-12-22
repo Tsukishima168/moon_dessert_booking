@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Copy, RefreshCw } from 'lucide-react'
 import { copyPromotionCode } from '@/src/lib/promotion-browser'
 import { toTaipeiDateTimeLocal } from '@/src/lib/promotion-config'
+import { formatPrice } from '@/lib/format-price'
 interface Offer {
   id: string; code: string; description: string | null; discount_label: string; min_order_amount: number;
   valid_until: string | null; used_count: number; per_member_limit: number | null; available: boolean; message: string;
@@ -31,7 +32,7 @@ export function MemberOffers() {
     {!error && offers.length === 0 && <div className="rounded-xl border border-moon-border p-6"><p>目前沒有會員限定活動。</p><p className="mt-2 text-sm text-moon-muted">有新活動時會在這裡顯示，你也可以先逛逛甜點。</p><Link href="/" className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-moon-border px-4 text-sm">選購甜點 →</Link></div>}
     {!error && <div className="grid gap-4 md:grid-cols-2">{offers.map(offer => <article key={offer.id} className="rounded-xl border border-moon-border bg-moon-black p-5">
       <h3 className="text-lg font-semibold text-moon-accent">{offer.discount_label}</h3><p className="mt-2 text-sm text-moon-muted">{offer.description || '會員限定活動'}</p>
-      <p className="mt-3 text-sm">商品滿 NT$ {offer.min_order_amount.toLocaleString()} 可用</p>
+      <p className="mt-3 text-sm">商品滿 {formatPrice(offer.min_order_amount)} 可用</p>
       <p className="mt-2 text-sm text-moon-muted">{offer.valid_until ? `至 ${toTaipeiDateTimeLocal(offer.valid_until).replace('T', ' ')}（台灣時間）` : '活動沒有設定截止時間'}</p>
       <p className="mt-2 text-sm text-moon-muted">已占用 {offer.used_count} 次{offer.per_member_limit ? `，每人上限 ${offer.per_member_limit} 次` : ''}</p>
       <p className="mt-3 text-sm leading-relaxed">{offer.message}</p>

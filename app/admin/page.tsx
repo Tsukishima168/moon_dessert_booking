@@ -98,6 +98,7 @@ function formatCreatedAt(iso: string): string {
 export default function AdminPage() {
     const [orders, setOrders] = useState<Order[]>([]);
     const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState('');
     const [statusFilter, setStatusFilter] = useState<string>('all');
     const [sortBy, setSortBy] = useState<'pickup_time' | 'created_at'>('pickup_time');
     const [updating, setUpdating] = useState<string | null>(null);
@@ -113,6 +114,13 @@ export default function AdminPage() {
         window.location.href = '/admin';
     };
 
+    // 讀取失敗時清掉舊資料，避免把 0 筆或上一個篩選的結果當成現況。
+    const showLoadError = (message: string) => {
+        setLoadError(message);
+        setOrders([]);
+        setStats(null);
+    };
+
     const loadOrders = async () => {
         setLoading(true);
         try {
@@ -121,9 +129,14 @@ export default function AdminPage() {
                 : `/api/admin/orders?status=${statusFilter}&limit=200`;
 
             const response = await fetch(url);
-            const result = await response.json();
+            const result = await response.json().catch(() => null);
 
-            if (result.success) {
+            if (response.status === 401) {
+                showLoadError('登入已過期，請重新登入後再查看訂單。');
+            } else if (!response.ok || !result?.success) {
+                showLoadError('訂單讀取失敗，這不代表沒有訂單，請再試一次。');
+            } else {
+                setLoadError('');
                 const orderList: Order[] = result.data || [];
                 setOrders(orderList);
 
@@ -146,6 +159,7 @@ export default function AdminPage() {
             }
         } catch (error) {
             console.error('載入訂單錯誤:', error);
+            showLoadError('訂單讀取失敗，請檢查網路後再試一次。');
         } finally {
             setLoading(false);
         }
@@ -354,7 +368,7 @@ export default function AdminPage() {
                                     )}
                                     <div className="flex justify-between text-[11px] font-medium">
                                         <span className="text-moon-muted">合計</span>
-                                        <span className="text-moon-accent">${order.final_price || order.total_price}</span>
+                                        <span className="text-moon-accent">${order.final_price ?? order.total_price}</span>
                                     </div>
                                 </div>
                             </div>
@@ -382,7 +396,7 @@ export default function AdminPage() {
                                 </div>
                             ) : (
                                 <div className="flex items-center justify-between">
-                                    <span className="text-moon-accent text-sm font-light">${order.final_price || order.total_price}</span>
+                                    <span className="text-moon-accent text-sm font-light">${order.final_price ?? order.total_price}</span>
                                     <div className="flex items-center gap-1">
                                         {/* 取消按鈕（僅活躍訂單顯示） */}
                                         {isActive(order.status) && (
@@ -471,10 +485,24 @@ export default function AdminPage() {
                     </div>
                 </div>
 
+                {loadError && (
+                    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
+                        <span>{loadError}</span>
+                        <div className="flex gap-2">
+                            {loadError.includes('重新登入') && (
+                                <a href="/admin" className="border border-red-500/40 px-4 py-2 text-xs hover:bg-red-500/10">重新登入</a>
+                            )}
+                            <button onClick={loadOrders} disabled={loading} className="border border-red-500/40 px-4 py-2 text-xs hover:bg-red-500/10 disabled:opacity-60">
+                                {loading ? '讀取中…' : '重試'}
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {/* 儀表板 */}
                 {showDashboard && (
                     <div className="space-y-6 mb-8">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {!loadError && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div className="border border-moon-border bg-moon-dark/70 p-6 hover:border-moon-accent/50 transition-colors">
                                 <div className="flex items-start justify-between">
                                     <div>
@@ -525,7 +553,7 @@ export default function AdminPage() {
                                     <DollarSign className="text-green-400/30" size={32} />
                                 </div>
                             </div>
-                        </div>
+                        </div>}
 
                         {/* 快速操作 */}
                         <div className="border border-moon-border bg-moon-dark/70 p-6">
@@ -583,7 +611,7 @@ export default function AdminPage() {
                     </div>
                 )}
 
-                {!showDashboard && (
+                {!showDashboard && !loadError && (
                     <p className="mb-4 text-xs text-moon-muted">
                         共 {statusFilter === 'all'
                             ? orders.filter(o => o.status !== 'cancelled').length
@@ -595,7 +623,7 @@ export default function AdminPage() {
                 )}
 
                 {/* 訂單看板主體 */}
-                {!showDashboard && (
+                {!showDashboard && !loadError && (
                     <>
                         {loading ? (
                             <div className="flex items-center justify-center py-20">
@@ -616,7 +644,7 @@ export default function AdminPage() {
                                             <p className="text-white">{order.customer_name} · {order.phone}</p>
                                             <p className="text-moon-muted">{order.delivery_method === 'delivery' ? '到貨' : '取貨'}：{pickupTimeLabel(order.checkout_site, order.pickup_time)} · 下單：{formatCreatedAt(order.created_at)}</p>
                                         </div>
-                                        <span className="text-moon-muted">${order.final_price || order.total_price}</span>
+                                        <span className="text-moon-muted">${order.final_price ?? order.total_price}</span>
                                     </div>
                                 ))}
                             </div>

@@ -21,6 +21,7 @@ import type {
   BusinessHours,
 } from '@/src/services/settings.service';
 import { parseDateListInput } from '@/src/lib/business-days';
+import { numberInputValue, parseNumberInput, validateSettingNumbers } from '@/src/lib/settings-validation';
 
 interface ResolvedSettings {
   store_info: StoreInfo;
@@ -289,8 +290,8 @@ function DeliverySection({
             type="number"
             min="0"
             className={inputCls}
-            value={f.delivery_fee}
-            onChange={(e) => setF((p) => ({ ...p, delivery_fee: parseInt(e.target.value) || 0 }))}
+            value={numberInputValue(f.delivery_fee)}
+            onChange={(e) => setF((p) => ({ ...p, delivery_fee: parseNumberInput(e.target.value) }))}
           />
         </Field>
         <Field label="免運門檻 (元)" hint="訂單金額達此值免運，0 為不提供免運">
@@ -298,8 +299,8 @@ function DeliverySection({
             type="number"
             min="0"
             className={inputCls}
-            value={f.free_delivery_threshold}
-            onChange={(e) => setF((p) => ({ ...p, free_delivery_threshold: parseInt(e.target.value) || 0 }))}
+            value={numberInputValue(f.free_delivery_threshold)}
+            onChange={(e) => setF((p) => ({ ...p, free_delivery_threshold: parseNumberInput(e.target.value) }))}
           />
         </Field>
       </div>
@@ -334,8 +335,8 @@ function OrderRulesSection({
           type="number"
           min="0"
           className={inputCls}
-          value={f.minimum_order_amount}
-          onChange={(e) => setF((p) => ({ ...p, minimum_order_amount: parseInt(e.target.value) || 0 }))}
+          value={numberInputValue(f.minimum_order_amount)}
+          onChange={(e) => setF((p) => ({ ...p, minimum_order_amount: parseNumberInput(e.target.value) }))}
         />
       </Field>
       <div className="space-y-3">
@@ -525,6 +526,11 @@ export default function ExtendedSettings() {
   }
 
   async function save(key: string, value: unknown) {
+    const invalid = validateSettingNumbers(key, value);
+    if (invalid) {
+      setMessage(`❌ 尚未儲存：${invalid}`);
+      return;
+    }
     setSavingKey(key);
     setMessage('');
     try {

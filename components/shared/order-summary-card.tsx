@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import { StatusBadge } from '@/components/shared/status-badge'
 import { cn } from '@/lib/utils'
+import { formatPrice } from '@/lib/format-price'
 
 interface OrderSummaryCardProps {
   orderId: string
@@ -103,7 +104,7 @@ export function OrderSummaryCard({
             <DollarSign size={14} />
             總金額
           </p>
-          <p className={cn('text-lg font-bold', styles.amount)}>NT${totalPrice.toFixed(0)}</p>
+          <p className={cn('text-lg font-bold', styles.amount)}>{formatPrice(totalPrice)}</p>
         </div>
       </div>
 

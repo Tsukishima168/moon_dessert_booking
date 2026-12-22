@@ -408,7 +408,7 @@
        moon-gray   → 次層底與 hover 底 #304F2F ／ #F0E8DE
        moon-border → 邊線              #50654D ／ #D8D7C4
        moon-text   → 主要文字          #F0ECE1 ／ #1F2F1F
-       moon-muted  → 次要文字          #D7DDD0 ／ #5F6856
+       moon-muted  → 次要文字          #D7DDD0 ／ #505948
        moon-accent → 最大反差色        #F5F0E8 ／ #1F2F1F（反白按鈕、強調邊框；不是品牌強調色）
        moon-gold   → 金色點綴          #D7C678 ／ #795B23
        主行動按鈕請用 .shop-cta（依表面：深色面柔金、淺色面深綠），不要自己拼 moon-accent。 */
@@ -450,7 +450,7 @@
     --moon-gray: 240 232 222;
     --moon-border: 216 215 196;
     --moon-text: 31 47 31;
-    --moon-muted: 95 104 86;
+    --moon-muted: 80 89 72;
     --moon-accent: 31 47 31;
     --moon-gold: 121 91 35;
 
@@ -465,7 +465,7 @@
     --secondary: 240 232 222;
     --secondary-foreground: 42 35 30;
     --muted: 240 232 222;
-    --muted-foreground: 95 104 86;
+    --muted-foreground: 80 89 72;
     --accent: 240 232 222;
     --accent-foreground: 42 35 30;
     --destructive: 220 38 38;
@@ -727,7 +727,7 @@
     --moon-gray: 230 232 217;
     --moon-border: 216 215 196;
     --moon-text: 31 47 31;
-    --moon-muted: 95 104 86;
+    --moon-muted: 80 89 72;
     --moon-accent: 31 47 31;
     --moon-gold: 121 91 35;
     background: rgb(var(--moon-black));

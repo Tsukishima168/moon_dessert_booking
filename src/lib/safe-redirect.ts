@@ -16,7 +16,8 @@ export function getSafeRedirectPath(
     }
 
     const path = `${candidate.pathname}${candidate.search}${candidate.hash}`
-    if (!path.startsWith('/')) {
+    // `/.//外站` 正規化後會變成 `//外站`，瀏覽器會當成另一個網域。
+    if (!path.startsWith('/') || /^\/[/\\]/.test(path)) {
       return fallback
     }
 

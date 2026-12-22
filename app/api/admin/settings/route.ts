@@ -4,6 +4,7 @@ import {
   fetchBusinessSettings,
   updateBusinessSetting,
 } from '@/src/repositories/settings.repository'
+import { validateSettingNumbers } from '@/src/lib/settings-validation'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,8 @@ export async function PUT(request: NextRequest) {
     if (!setting_key) {
       return NextResponse.json({ error: '缺少 setting_key' }, { status: 400 })
     }
+    const invalid = validateSettingNumbers(setting_key, setting_value)
+    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
     const data = await updateBusinessSetting(setting_key, setting_value)
     return NextResponse.json({ success: true, data })
   } catch (error) {

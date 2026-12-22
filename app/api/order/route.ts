@@ -2,12 +2,23 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase-server'
 import {
   createOrder,
+  MAX_QUANTITY,
   OrderPersistenceUncertainError,
   OrderValidationError,
 } from '@/src/services/order.service'
 import { setConsent } from '@/src/repositories/marketing.repository'
 import { generateOrderPaymentToken, orderPaymentCookieName, ORDER_PAYMENT_TOKEN_TTL_S } from '@/src/lib/order-payment-token'
 import { isSameOriginMutation } from '@/src/lib/request-origin'
+
+// 伺服器端上限，數字比照 map 站 api/map-order.ts；結帳頁備註上限 300 字，正常訂單不會碰到。
+const MAX_ITEMS_COUNT = 100
+const TEXT_LIMITS = [
+  { field: 'customer_name', label: '姓名', max: 100 },
+  { field: 'phone', label: '電話', max: 30 },
+  { field: 'email', label: 'Email', max: 254 },
+  { field: 'delivery_notes', label: '備註', max: 1000 },
+  { field: 'delivery_address', label: '地址', max: 500 },
+] as const
 
 // POST /api/order - 建立新訂單
 export async function POST(request: NextRequest) {
@@ -24,9 +35,26 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+    for (const { field, label, max } of TEXT_LIMITS) {
+      const value = body[field]
+      if (value === undefined || value === null) continue
+      if (typeof value !== 'string') {
+        return NextResponse.json({ success: false, message: `${label}格式不正確，請重新填寫` }, { status: 400 })
+      }
+      if (value.length > max) {
+        return NextResponse.json({ success: false, message: `${label}太長了，請控制在 ${max} 字以內` }, { status: 400 })
+      }
+    }
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
         { success: false, message: '購物車是空的' },
+        { status: 400 }
+      )
+    }
+
+    if (items.length > MAX_ITEMS_COUNT) {
+      return NextResponse.json(
+        { success: false, message: `每筆訂單最多可填 ${MAX_ITEMS_COUNT} 列商品` },
         { status: 400 }
       )
     }
@@ -39,7 +67,10 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
-      if (typeof item.name !== 'string' || item.name.trim() === '') {
+      if (
+        typeof item.name !== 'string' || item.name.trim() === '' || item.name.length > 200 ||
+        [item.id, item.variant_name].some(value => value != null && (typeof value !== 'string' || value.length > 200))
+      ) {
         return NextResponse.json(
           { success: false, message: '商品名稱缺失或格式錯誤' },
           { status: 400 }
@@ -48,6 +79,12 @@ export async function POST(request: NextRequest) {
       if (typeof item.quantity !== 'number' || !Number.isInteger(item.quantity) || item.quantity < 1) {
         return NextResponse.json(
           { success: false, message: `商品「${item.name}」數量必須為正整數` },
+          { status: 400 }
+        )
+      }
+      if (item.quantity > MAX_QUANTITY) {
+        return NextResponse.json(
+          { success: false, message: `商品「${item.name}」一次最多訂 ${MAX_QUANTITY} 份，數量較多請直接用 LINE 聯絡我們` },
           { status: 400 }
         )
       }
@@ -64,7 +101,7 @@ export async function POST(request: NextRequest) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
 
-    const { orderId, finalPrice } = await createOrder(body, user?.id ?? null)
+    const { orderId, finalPrice, memberLinked } = await createOrder(body, user?.id ?? null)
     orderCreated = true
 
     // 行銷 opt-in：結帳勾選「接收優惠資訊」→ 寫入同意（綁真實訂單 email，非阻斷）
@@ -79,7 +116,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({
       success: true,
       order_id: orderId,
-      member_linked: Boolean(user),
+      member_linked: memberLinked,
       final_price: finalPrice,
       finalPrice,
       message: '訂單建立成功！我們已收到您的預訂。',
@@ -91,8 +128,8 @@ export async function POST(request: NextRequest) {
         path: '/api/payment/linepay/request', maxAge: ORDER_PAYMENT_TOKEN_TTL_S,
       })
     }
-    // 訪客下單：發一張只有這個瀏覽器有的憑證，登入後可把訂單存進護照（/api/order/claim）。
-    const claimToken = user ? null : generateOrderPaymentToken(orderId, 'claim')
+    // 還沒綁定會員：發一張只有這個瀏覽器有的憑證，登入後可把訂單存進護照（/api/order/claim）。
+    const claimToken = memberLinked ? null : generateOrderPaymentToken(orderId, 'claim')
     if (claimToken) {
       response.cookies.set(orderPaymentCookieName(orderId, 'claim'), claimToken, {
         httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict',
