@@ -307,11 +307,11 @@ export default function MenuAdminPage() {
             });
             if (!res.ok) {
                 const payload = await res.json().catch(() => null);
-                throw new Error(payload?.message || payload?.error || `更新失敗 (${res.status})`);
+                throw new Error(payload?.message || payload?.error || `${current ? '下架' : '上架'}失敗，商品狀態沒有變更（${res.status}）`);
             }
-            setItems(items.map((i) => (i.id === id ? { ...i, is_active: !current } : i)));
+            setItems((list) => list.map((i) => (i.id === id ? { ...i, is_active: !current } : i)));
         } catch (err) {
-            alert(err instanceof Error ? err.message : '更新失敗，請重新登入後再試');
+            alert(err instanceof Error ? err.message : `${current ? '下架' : '上架'}失敗，請重新登入後再試`);
         }
     };
 
@@ -323,7 +323,7 @@ export default function MenuAdminPage() {
                 const payload = await res.json().catch(() => null);
                 throw new Error(payload?.message || payload?.error || `刪除失敗 (${res.status})`);
             }
-            setItems(items.filter((i) => i.id !== id));
+            setItems((list) => list.filter((i) => i.id !== id));
         } catch (err) {
             alert(err instanceof Error ? err.message : '刪除失敗，請重新登入後再試');
         }

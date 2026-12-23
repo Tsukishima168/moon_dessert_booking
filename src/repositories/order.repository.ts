@@ -352,3 +352,27 @@ export async function findAdminOrders(
   if (error) throw error
   return (data || []) as Order[]
 }
+
+export type UnpaidHold = Pick<
+  AdminOrder,
+  'order_id' | 'checkout_site' | 'customer_name' | 'phone' | 'email' | 'pickup_time' | 'delivery_method'
+  | 'final_price' | 'total_price' | 'created_at' | 'updated_at'
+>
+
+/**
+ * 佔用名額的未付款單：取貨日在 fromDate（含）之後、狀態待付款，依取貨日排序
+ * @param fromDate - YYYY-MM-DD（pickup_time 是以日期開頭的文字，可直接比大小）
+ */
+export async function findUnpaidHolds(fromDate: string, limit: number): Promise<UnpaidHold[]> {
+  const { data, error } = await createAdminClient()
+    .from('orders')
+    .select('order_id, checkout_site, customer_name, phone, email, pickup_time, delivery_method, final_price, total_price, created_at, updated_at')
+    .in('checkout_site', ADMIN_ORDER_SITES)
+    .eq('status', 'pending')
+    .gte('pickup_time', fromDate)
+    .order('pickup_time', { ascending: true })
+    .order('order_id', { ascending: true })
+    .limit(limit)
+  if (error) throw error
+  return (data || []) as UnpaidHold[]
+}

@@ -4,6 +4,7 @@ import {
   fetchBusinessSettings,
   updateBusinessSetting,
 } from '@/src/repositories/settings.repository'
+import { mergeDailyCapacity } from '@/src/lib/offline-capacity'
 import { validateSettingNumbers } from '@/src/lib/settings-validation'
 
 export const dynamic = 'force-dynamic'
@@ -33,7 +34,10 @@ export async function PUT(request: NextRequest) {
     }
     const invalid = validateSettingNumbers(setting_key, setting_value)
     if (invalid) return NextResponse.json({ error: invalid }, { status: 400 })
-    const data = await updateBusinessSetting(setting_key, setting_value)
+    const value = setting_key === 'daily_capacity'
+      ? mergeDailyCapacity(setting_value, (await fetchBusinessSettings()).daily_capacity)
+      : setting_value
+    const data = await updateBusinessSetting(setting_key, value)
     return NextResponse.json({ success: true, data })
   } catch (error) {
     console.error('API 錯誤 - 更新營業設定:', error)

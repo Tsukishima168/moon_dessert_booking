@@ -90,6 +90,34 @@ with tempfile.TemporaryDirectory(prefix='shop-promo-pg-') as directory:
         check('40 concurrent attempts respect 30-per-minute bucket', rate_calls.count('t') == 30)
         check('rate ledger stays private', sql('SET ROLE anon; SELECT * FROM public.shop_banner_rate_limits',False))
         check('banner title/button/details persist', sql("UPDATE banners SET link_text='選購甜點',details='活動規則',promo_code='MEMBER' WHERE title='offline fixture'; SELECT link_text||','||details||','||promo_code FROM banners WHERE title='offline fixture'") == '選購甜點,活動規則,MEMBER')
+        # ── 取消退回、恢復算回（20261225015000）──
+        migration = args + ['-f', str(repo/'supabase/migrations'/'20261225015000_promo_usage_follows_order_status.sql')]
+        used = lambda code: sql(f"SELECT used_count FROM promo_codes WHERE code='{code}'")
+        def place(code, n, who='NULL'):
+            saved = reserve(code, n, who)
+            if saved['ok']: sql(f"INSERT INTO orders VALUES ('ORD-{n:016X}',{who},'{code}','shop','pending')")
+            return saved['ok']
+        def status(n, value): sql(f"SET ROLE service_role; UPDATE public.orders SET status={value} WHERE order_id='ORD-{n:016X}'")
+        sql("GRANT SELECT, UPDATE ON public.orders TO service_role; INSERT INTO promo_codes(code,discount_type,discount_value,max_uses) VALUES ('ONCE','fixed',50,1),('OLD','fixed',50,2); INSERT INTO promo_codes(code,discount_type,discount_value,member_only,per_member_limit) VALUES ('MINE','fixed',50,true,1)")
+        check('setup: order cancelled before migration still holds its use', place('OLD',100) and place('OLD',101) and (status(100,"'cancelled'") or used('OLD') == '2'))
+        for _ in range(2): subprocess.run(migration, env=env, check=True, capture_output=True, text=True)
+        check('migration returns past cancelled use exactly once even when re-run', used('OLD') == '1')
+        check('single-use code blocks second order', place('ONCE',110) and not place('ONCE',111))
+        status(110,"'cancelled'"); status(110,"'cancelled'")
+        check('cancel returns the use, repeated cancel does not return twice', used('ONCE') == '0')
+        sql("UPDATE promo_codes SET used_count=5 WHERE code='ONCE'"); status(110,"'cancelled'")
+        check('repeat cancel leaves counter untouched', used('ONCE') == '5')
+        sql("UPDATE promo_codes SET used_count=0 WHERE code='ONCE'"); status(110,"'pending'"); status(110,"'paid'")
+        check('restore counts the use once and blocks others again', used('ONCE') == '1' and not reserve('ONCE',112)['ok'])
+        status(110,"'cancelled'"); status(110,'NULL')
+        check('restore to null status counts again', used('ONCE') == '1')
+        status(110,"'cancelled'")
+        check('cancelled code can be used by a new order', place('ONCE',113))
+        check('member limit ignores cancelled order and counts it after restore', place('MINE',120,owner) and not reserve('MINE',121,owner)['ok']
+              and (status(120,"'cancelled'") or True) and reserve('MINE',122,owner)['ok'])
+        sql("UPDATE orders SET status='cancelled' WHERE order_id='LEGACY-ORDER'")
+        check('cancelled pre-ledger order no longer blocks member', reserve('LEGACY',130,owner)['ok'])
+        check('trigger function not callable by clients', sql("SELECT has_function_privilege('anon','public.sync_shop_promo_usage_on_order_status()','EXECUTE')") == 'f')
         print(json.dumps({'passed':len(results),'checks':results,'database':'isolated native PostgreSQL, Unix socket only','production_writes':0}, ensure_ascii=False, indent=2))
     finally:
         subprocess.run(['pg_ctl','-D',str(data),'-m','fast','-w','stop'], env=env, capture_output=True, check=True)

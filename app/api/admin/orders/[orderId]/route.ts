@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ensureAdmin } from '../../_utils/ensureAdmin';
 import { findAdminOrderById, type UpdateOrderPayload } from '@/src/repositories/order.repository';
 import { parseDeliveryTime } from '@/src/lib/business-days';
+import { getCapacityWarning } from '@/src/services/order-capacity-warning.service';
 import { OrderConflictError, updateAdminOrderWithStatusEffects } from '@/src/services/order-status-transition.service';
 
 const ALLOWED_STATUS = ['pending', 'paid', 'ready', 'completed', 'cancelled'];
@@ -39,6 +40,7 @@ export async function GET(
 
 // PATCH /api/admin/orders/[orderId]
 // 支援欄位：pickup_time, items, discount_amount, status, admin_notes, payment_method
+// 換取貨日或恢復已取消的單若遇滿單／公休，回 409 code=CAPACITY_WARNING；確認後帶 override_capacity: true 放行
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
@@ -151,6 +153,13 @@ export async function PATCH(
       payload.payment_date = null;
     }
 
+    if (body.override_capacity !== true) {
+      const warning = await getCapacityWarning(existingOrder, payload);
+      if (warning) {
+        return NextResponse.json({ success: false, code: 'CAPACITY_WARNING', message: warning }, { status: 409 });
+      }
+    }
+
     const { updatedOrder, notificationResult } = await updateAdminOrderWithStatusEffects(
       existingOrder,
       payload as UpdateOrderPayload
@@ -159,7 +168,7 @@ export async function PATCH(
     return NextResponse.json({ success: true, data: updatedOrder, notification: notificationResult });
   } catch (error) {
     if (error instanceof OrderConflictError) {
-      return NextResponse.json({ success: false, message: error.message }, { status: 409 });
+      return NextResponse.json({ success: false, code: 'ORDER_CONFLICT', message: error.message }, { status: 409 });
     }
     console.error('更新訂單錯誤:', error);
     return NextResponse.json({ success: false, message: '更新失敗' }, { status: 500 });

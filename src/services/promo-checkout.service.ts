@@ -12,14 +12,21 @@ interface CheckoutPromo {
 const FIELDS = 'id, code, description, discount_type, discount_value, min_order_amount, used_count, max_uses, valid_from, valid_until, is_active, member_only, per_member_limit'
 const unavailable = () => new PromotionUnavailableError('優惠服務暫時無法確認，請稍後再試，或先移除優惠碼。')
 
+interface OrderUse { order_id: string; status: string | null }
+/** 會員用過幾次：優惠紀錄與舊訂單合併去重，已取消的單不算；恢復後會自動算回來。 */
+function countUses(usages: { order_id: string }[], orders: OrderUse[]): number {
+  const cancelled = new Set(orders.filter(order => order.status === 'cancelled').map(order => order.order_id))
+  return new Set([...usages, ...orders].map(row => row.order_id).filter(id => !cancelled.has(id))).size
+}
+
 async function countMemberUses(promo: CheckoutPromo, userId: string): Promise<number> {
   const db = createAdminClient()
   const [usage, legacy] = await Promise.all([
     db.from('shop_promo_usages').select('order_id').eq('promo_code_id', promo.id).eq('user_id', userId).eq('state', 'reserved'),
-    db.from('orders').select('order_id').eq('promo_code', promo.code).eq('user_id', userId).eq('checkout_site', 'shop'),
+    db.from('orders').select('order_id, status').eq('promo_code', promo.code).eq('user_id', userId).eq('checkout_site', 'shop'),
   ])
   if (usage.error || legacy.error) throw unavailable()
-  return new Set([...(usage.data ?? []), ...(legacy.data ?? [])].map(row => row.order_id)).size
+  return countUses(usage.data ?? [], legacy.data ?? [])
 }
 
 async function evaluatePromo(promo: CheckoutPromo, amount: number, userId: string | null, knownUses?: number): Promise<PromoCodeValidation> {
@@ -71,11 +78,11 @@ export async function listMemberOffers(userId: string) {
   const db = createAdminClient()
   const [usage, legacy] = await Promise.all([
     db.from('shop_promo_usages').select('promo_code_id, order_id').eq('user_id', userId).eq('state', 'reserved'),
-    db.from('orders').select('promo_code, order_id').eq('user_id', userId).eq('checkout_site', 'shop'),
+    db.from('orders').select('promo_code, order_id, status').eq('user_id', userId).eq('checkout_site', 'shop'),
   ])
   if (usage.error || legacy.error) throw unavailable()
   return Promise.all((data as CheckoutPromo[] ?? []).map(async promo => {
-    const uses = new Set([...(usage.data ?? []).filter(row => row.promo_code_id === promo.id), ...(legacy.data ?? []).filter(row => row.promo_code === promo.code)].map(row => row.order_id)).size
+    const uses = countUses((usage.data ?? []).filter(row => row.promo_code_id === promo.id), (legacy.data ?? []).filter(row => row.promo_code === promo.code))
     const result = await evaluatePromo(promo, Math.max(Number(promo.min_order_amount ?? 0), 1), userId, uses)
     return {
       id: promo.id, code: promo.code, description: promo.description,
