@@ -1017,3 +1017,12 @@
   }
   aside.ku-universe-rail .ku-more-label { display: none; }
 }
+
+/* 手機按下去要有反應：去掉灰色閃塊、改成輕微變淡；不等雙擊放大判斷 */
+:where(a, button, [role='button'], summary, label) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (hover: none) {
+  :where(a, button, [role='button'], summary):active:not(:disabled) { opacity: .78; }
+}
+
+/* 標題與短說明折行平均，不留「酪」「島甜點。」這種單字孤行 */
+.shop-featured-copy h3, .shop-row-copy h3, .shop-cart-drawer h3, :where(.text-center) :where(p) { text-wrap: balance; }
