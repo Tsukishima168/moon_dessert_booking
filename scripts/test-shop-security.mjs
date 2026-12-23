@@ -1092,7 +1092,7 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   console.log('PASS a new cart is not hidden by the previous order.');
 }
 
-// 結帳填的收件人姓名不能蓋掉會員已有的名字；會員自己在會員頁改名仍然有效。
+// 結帳填的收件人姓名、電話不能蓋掉會員已有的；會員自己在會員頁修改仍然有效。
 {
   let user, row, readError, saved;
   const client = {
@@ -1120,7 +1120,7 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   const order = { full_name: '收件人', phone: '0900', from_checkout: true };
   for (const state of [
     { row: { full_name: '本人' } }, { row: { nickname: '本人' } }, { row: { display_name: '本人' } },
-    { row: { full_name: ' ' }, meta: { name: '本人' } }, { readError: { message: 'offline' } },
+    { row: { full_name: ' ' }, meta: { name: '本人' } },
   ]) {
     const values = await patch(order, state);
     assert.equal(Object.hasOwn(values, 'full_name'), false, 'Checkout keeps the member name');
@@ -1128,8 +1128,15 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   }
   assert.equal((await patch(order, { row: { full_name: null } })).full_name, '收件人', 'Checkout fills a missing name');
   assert.equal(await patch({ full_name: '收件人', from_checkout: true }, { row: { full_name: '本人' } }), undefined);
+  assert.equal(await patch(order, { readError: { message: 'offline' } }), undefined, 'Unknown current values are left alone');
+  assert.equal(await patch(order, { row: { full_name: '本人', phone: '0911' } }), undefined, 'Checkout keeps the member phone');
+  const noName = await patch(order, { row: { full_name: null, phone: '0911' } });
+  assert.equal(noName.full_name, '收件人');
+  assert.equal(Object.hasOwn(noName, 'phone'), false);
+  assert.equal((await patch(order, { row: { full_name: '本人', phone: ' ' } })).phone, '0900', 'Checkout fills a blank phone');
+  assert.equal((await patch({ full_name: '本人', phone: '0922' }, { row: { full_name: '本人', phone: '0911' } })).phone, '0922', 'Account page can change phone');
   assert.equal((await patch({ full_name: '新名字', phone: '1' }, { row: { full_name: '本人' } })).full_name, '新名字', 'Account page can rename');
   assert.match(readFileSync(resolve(root, 'app/checkout/page.tsx'), 'utf8'),
     /full_name: data\.customer_name,\s+phone: data\.phone,\s+from_checkout: true/);
-  console.log('PASS: checkout keeps existing member names, fills missing ones, account rename still works.');
+  console.log('PASS: checkout keeps existing member names and phones, fills missing ones, account rename still works.');
 }
