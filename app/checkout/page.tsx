@@ -812,7 +812,7 @@ export default function CheckoutPage() {
           memberLinked: result.member_linked,
           createdAt: new Date().toISOString(),
         });
-        // 儲存姓名電話到 profile（登入用戶）
+        // 儲存聯絡資料到 profile（登入用戶）；已有名字的會員不會被收件人姓名蓋掉
         if (loggedInUser?.id) {
           fetch('/api/user/profile', {
             method: 'PATCH',
@@ -820,6 +820,7 @@ export default function CheckoutPage() {
             body: JSON.stringify({
               full_name: data.customer_name,
               phone: data.phone,
+              from_checkout: true,
             }),
           }).catch(() => { });
         }
