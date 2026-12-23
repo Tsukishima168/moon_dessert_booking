@@ -1091,3 +1091,45 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   assert.ok(page.indexOf("register('delivery_notes'") > page.indexOf("register('delivery_address_detail'"));
   console.log('PASS a new cart is not hidden by the previous order.');
 }
+
+// 結帳填的收件人姓名不能蓋掉會員已有的名字；會員自己在會員頁改名仍然有效。
+{
+  let user, row, readError, saved;
+  const client = {
+    auth: { getUser: async () => ({ data: { user } }) },
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: readError }) }) }),
+      upsert: values => {
+        saved = values;
+        return { select: () => ({ single: async () => ({ data: values, error: null }) }) };
+      },
+    }),
+  };
+  const { PATCH } = load('app/api/user/profile/route.ts', {
+    'next/server': next,
+    '@/lib/supabase-server': { createClient: async () => client },
+  });
+  const patch = async (body, state = {}) => {
+    ({ row = null, readError = null } = state);
+    user = { id: 'm', email: 'm@example.invalid', user_metadata: state.meta ?? {} };
+    saved = undefined;
+    const response = await PATCH(request('/api/user/profile', 'PATCH', body));
+    assert.equal(response.status, 200);
+    return saved;
+  };
+  const order = { full_name: '收件人', phone: '0900', from_checkout: true };
+  for (const state of [
+    { row: { full_name: '本人' } }, { row: { nickname: '本人' } }, { row: { display_name: '本人' } },
+    { row: { full_name: ' ' }, meta: { name: '本人' } }, { readError: { message: 'offline' } },
+  ]) {
+    const values = await patch(order, state);
+    assert.equal(Object.hasOwn(values, 'full_name'), false, 'Checkout keeps the member name');
+    assert.equal(values.phone, '0900');
+  }
+  assert.equal((await patch(order, { row: { full_name: null } })).full_name, '收件人', 'Checkout fills a missing name');
+  assert.equal(await patch({ full_name: '收件人', from_checkout: true }, { row: { full_name: '本人' } }), undefined);
+  assert.equal((await patch({ full_name: '新名字', phone: '1' }, { row: { full_name: '本人' } })).full_name, '新名字', 'Account page can rename');
+  assert.match(readFileSync(resolve(root, 'app/checkout/page.tsx'), 'utf8'),
+    /full_name: data\.customer_name,\s+phone: data\.phone,\s+from_checkout: true/);
+  console.log('PASS: checkout keeps existing member names, fills missing ones, account rename still works.');
+}
