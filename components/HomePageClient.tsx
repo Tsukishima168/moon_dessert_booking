@@ -10,6 +10,7 @@ import { isDeliveryAvailableInSettings } from '@/lib/delivery-type';
 import Banner from '@/components/Banner';
 import { MenuSkeleton } from '@/components/ui/MenuSkeleton';
 import Reveal from '@/components/ui/Reveal';
+import { ProductThumbPhoto, rememberThumb } from '@/components/ProductPhotoMorph';
 import type { MenuItemWithVariants, MenuCategory } from '@/lib/supabase';
 import { SHOP_ATTRIBUTION_STORAGE_KEY } from '@/lib/shop-analytics';
 import MemberPassportLink from '@/components/MemberPassportLink';
@@ -275,8 +276,8 @@ export default function HomePageClient({
         {!searchQuery && !mbtiType && featuredItems.length > 0 && (
           <div className="shop-featured-grid">
             {featuredItems.map(item => (
-              <Link key={item.id} href={`/product/${item.slug || item.id}`} className="shop-featured-card">
-                <div className="shop-featured-image">{item.image_url?.trim() ? <Image src={item.image_url} alt={item.name} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" className="object-cover" /> : <span aria-hidden="true">月島甜點</span>}</div>
+              <Link key={item.id} href={`/product/${item.slug || item.id}`} className="shop-featured-card" onClick={e => rememberThumb(item.id, e.currentTarget)}>
+                <div className="shop-featured-image">{item.image_url?.trim() ? <ProductThumbPhoto id={item.id} src={item.image_url} alt={item.name} sizes="(max-width: 639px) 50vw, (max-width: 1023px) 50vw, 25vw" /> : <span aria-hidden="true">月島甜點</span>}</div>
                 <div className="shop-featured-copy"><h3>{item.name}</h3><p>{formatPrice(Math.min(...getOrderableVariants(item.variants).map(v => v.price)))}{getOrderableVariants(item.variants).length > 1 ? ' 起' : ''}</p><span>選擇規格 <ArrowRight size={15} aria-hidden="true" /></span></div>
               </Link>
             ))}
