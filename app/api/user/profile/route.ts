@@ -9,7 +9,7 @@ interface ProfileUpdatePayload {
 }
 
 interface ProfilePatchBody extends ProfileUpdatePayload {
-  /** 結帳後順手存的聯絡資料：收件人不一定是會員本人，不能蓋掉已有的名字。 */
+  /** 結帳後順手存的聯絡資料：收件人不一定是會員本人，不能蓋掉已有的名字與電話。 */
   from_checkout?: boolean;
 }
 
@@ -73,11 +73,11 @@ export async function PATCH(request: NextRequest) {
     if (typeof full_name === 'string') updates.full_name = full_name.trim();
     if (typeof phone === 'string') updates.phone = phone.trim();
 
-    if (from_checkout === true && updates.full_name !== undefined) {
+    if (from_checkout === true) {
       // 護照與地圖也讀同一列的 nickname／display_name，任何一個有值都算已經有名字。
       const { data: current, error: currentError } = await supabase
         .from('profiles')
-        .select('full_name, nickname, display_name')
+        .select('full_name, nickname, display_name, phone')
         .eq('id', user.id)
         .maybeSingle();
 
@@ -89,8 +89,9 @@ export async function PATCH(request: NextRequest) {
         user.user_metadata?.name,
       ].some(hasText);
 
-      // 查不到現況時寧可不存名字，也不要冒險蓋掉。
+      // 查不到現況時寧可不存，也不要冒險蓋掉。
       if (currentError || alreadyNamed || !updates.full_name) delete updates.full_name;
+      if (currentError || hasText(current?.phone) || !updates.phone) delete updates.phone;
       if (Object.keys(updates).length === 0) return NextResponse.json({ ok: true });
     }
 
