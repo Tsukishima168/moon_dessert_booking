@@ -2,6 +2,7 @@ import { shareMetadata } from '@/lib/share-metadata';
 import { productCategoryLabel } from '@/lib/product-copy';
 import type { Metadata } from 'next';
 import Image from 'next/image';
+import { ProductHeroPhoto } from '@/components/ProductPhotoMorph';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
@@ -203,16 +204,7 @@ export default async function ProductPage({ params }: ProductPageParams) {
             {/* 圖片區 */}
             {galleryImages.length > 0 && (
               <div className="space-y-3">
-                <div className="relative aspect-square w-full bg-moon-gray overflow-hidden">
-                  <Image
-                    src={galleryImages[0]}
-                    alt={item.name}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 768px) 100vw, 50vw"
-                    priority
-                  />
-                </div>
+                <ProductHeroPhoto id={item.id} src={galleryImages[0]} alt={item.name} sizes="(max-width: 768px) 100vw, 50vw" />
                 {galleryImages.length > 1 && (
                   <div className="grid grid-cols-4 gap-2">
                     {galleryImages.slice(1).map((url, i) => (

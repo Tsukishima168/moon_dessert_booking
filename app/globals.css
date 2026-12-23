@@ -1042,3 +1042,13 @@
 }
 @keyframes lm-rise { from { opacity: .4; translate: 0 26px; } }
 @keyframes lm-settle { from { scale: 1.08; } }
+
+/* ── 甜點照片過場：精選卡片的照片滑進商品頁（components/ProductPhotoMorph.tsx）；不支援或減少動態時直接換頁 ── */
+.shop-photo-frame { position: absolute; inset: 0; overflow: hidden; }
+::view-transition-group(.dessert-photo) { animation-duration: .38s; animation-timing-function: cubic-bezier(.3, .7, .2, 1); }
+::view-transition-image-pair(.dessert-photo) { overflow: clip; }
+::view-transition-old(.dessert-photo), ::view-transition-new(.dessert-photo) { width: 100%; height: 100%; object-fit: cover; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
