@@ -160,13 +160,13 @@ export default function CartSidebar() {
         aria-label="購物車"
         tabIndex={-1}
         className={`
-          shop-cart-drawer fixed top-0 right-0 h-full w-full sm:max-w-md bg-moon-black border-l border-moon-border shadow-2xl z-50
+          shop-cart-drawer fixed top-0 right-0 flex h-full flex-col w-full sm:max-w-md bg-moon-black border-l border-moon-border shadow-2xl z-50
           transform transition-transform duration-500 ease-out
           ${isOpen ? 'translate-x-0' : 'translate-x-full'}
         `}
       >
         {/* 標題列 */}
-        <div className="border-b border-moon-border p-4 sm:p-8">
+        <div className="shrink-0 border-b border-moon-border p-4 sm:p-8">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg sm:text-xl font-light text-moon-accent tracking-wider mb-1">
@@ -189,7 +189,7 @@ export default function CartSidebar() {
         </div>
 
         {/* 購物車內容 */}
-        <div className="flex flex-col h-[calc(100%-180px)]">
+        <div className="flex min-h-0 flex-1 flex-col">
           {items.length === 0 ? (
             // 空購物車
             <div className="flex-1 flex flex-col items-center justify-center text-moon-muted p-8">
@@ -206,7 +206,7 @@ export default function CartSidebar() {
           ) : (
             <>
               {/* 商品列表 */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 sm:space-y-6">
                 {items.map((item) => (
                   <div
                     key={item.id}
@@ -286,7 +286,7 @@ export default function CartSidebar() {
               </div>
 
               {/* 底部結帳區 */}
-              <div className="border-t border-moon-border p-4 sm:p-8 bg-moon-dark">
+              <div className="shrink-0 border-t border-moon-border p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-8 bg-moon-dark">
                 {totalPrice < minimum && (
                   <p role="status" className="text-sm text-moon-accent">
                     最低消費 {formatPrice(minimum)}，還差 {formatPrice(minimum - totalPrice)}。請繼續選購。
