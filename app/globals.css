@@ -1021,8 +1021,24 @@
 /* 手機按下去要有反應：去掉灰色閃塊、改成輕微變淡；不等雙擊放大判斷 */
 :where(a, button, [role='button'], summary, label) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 @media (hover: none) {
-  :where(a, button, [role='button'], summary):active:not(:disabled) { opacity: .78; }
+  :where(a, button, [role='button'], summary):active:not(:disabled) { opacity: .88; }
+}
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  :where(a, button, [role='button'], summary):active:not(:disabled) { scale: .98; }
 }
 
 /* 標題與短說明折行平均，不留「酪」「島甜點。」這種單字孤行 */
 .shop-featured-copy h3, .shop-row-copy h3, .shop-cart-drawer h3, :where(.text-center) :where(p) { text-wrap: balance; }
+
+/* ── 輕量動態（純 CSS：不加套件、不加 JS；減少動態時全關，不支援的瀏覽器維持靜態） ── */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* 捲進畫面時浮上來；起點仍有 40% 不透明，停在半路也讀得到 */
+    .shop-featured-card, .shop-order-guide li, .shop-story { animation: lm-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+    /* 照片在卡片進場時輕輕收回原尺寸 */
+    .shop-featured-card { view-timeline: --shop-card; }
+    .shop-featured-image img { animation: lm-settle linear both; animation-timeline: --shop-card; animation-range: entry 0% cover 45%; }
+  }
+}
+@keyframes lm-rise { from { opacity: .4; translate: 0 26px; } }
+@keyframes lm-settle { from { scale: 1.08; } }
