@@ -8,10 +8,10 @@
   "scripts": {
     "test:economy-v2": "./scripts/test-economy-v2.sh",
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/page-dates.mjs && next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:security": "node scripts/test-shop-security.mjs && node scripts/test-admin-login.mjs && node scripts/test-shared-auth-cookies.mjs && node scripts/test-order-admin-fixes.mjs",
+    "test:security": "node scripts/test-page-dates.mjs && node scripts/test-shop-security.mjs && node scripts/test-admin-login.mjs && node scripts/test-shared-auth-cookies.mjs && node scripts/test-order-admin-fixes.mjs",
     "test:promotions": "node scripts/test-shop-promotions.mjs",
     "test:promotions:db": "python3 scripts/test-shop-promotions-db.py",
     "test:store-gacha:db": "python3 scripts/test-store-gacha-db.py",

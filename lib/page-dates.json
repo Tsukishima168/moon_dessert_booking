@@ -1,0 +1,30 @@
+{
+  "/about": {
+    "hash": "dcf37c30a20b2f72",
+    "date": "2026-12-12"
+  },
+  "/faq": {
+    "hash": "768130c687b5d586",
+    "date": "2026-12-22"
+  },
+  "/shipping": {
+    "hash": "58e72ee437dc076f",
+    "date": "2026-12-22"
+  },
+  "/refund": {
+    "hash": "354e28ebb1ad0d27",
+    "date": "2026-12-20"
+  },
+  "/location": {
+    "hash": "967267c6c48a27f9",
+    "date": "2026-12-20"
+  },
+  "/terms": {
+    "hash": "cfaf884824aa2afa",
+    "date": "2026-12-22"
+  },
+  "/privacy": {
+    "hash": "6a26105abae8f193",
+    "date": "2026-12-22"
+  }
+}
