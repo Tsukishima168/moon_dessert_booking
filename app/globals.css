@@ -474,7 +474,9 @@
     --ring: 48 79 47;
   }
 
+  /* 後台固定深色，不跟前台主題走；原生表單元件（日期、下拉）也要用深色版 */
   .admin-shell {
+    color-scheme: dark;
     --moon-black: 10 10 10;
     --moon-dark: 20 20 20;
     --moon-gray: 31 31 31;
@@ -696,8 +698,8 @@
     pointer-events: none;
   }
 
-  /* 白色 logo 在淺色模式自動變黑（invert 能處理各種深淺的白/灰） */
-  html[data-theme='light'] .theme-logo {
+  /* 白色 logo 在淺色模式自動變黑（invert 能處理各種深淺的白/灰）；後台固定深色，維持白色 */
+  html[data-theme='light'] .theme-logo:not(.admin-shell *) {
     filter: invert(1) brightness(0.1);
   }
 
@@ -967,10 +969,15 @@
   /* Public feedback remains readable on forest and paper surfaces. */
   .shop-status-success { color: #86efac; }
   .shop-status-error { color: #fca5a5; }
-  html[data-theme='light'] .shop-status-success { color: #304f2f; }
-  html[data-theme='light'] .shop-status-error { color: #9b2c2c; }
+  html[data-theme='light'] .shop-status-success:not(.admin-shell *) { color: #304f2f; }
+  html[data-theme='light'] .shop-status-error:not(.admin-shell *) { color: #9b2c2c; }
   .shop-status-warning { color: #d7c678; }
-  html[data-theme='light'] .shop-status-warning { color: #795b23; }
+  html[data-theme='light'] .shop-status-warning:not(.admin-shell *) { color: #795b23; }
+  /* 訂單狀態標籤與提示用的亮色字是給深色底的；淺色主題換成同色系深字（後台固定深色，不套用）。 */
+  html[data-theme='light'] :is(.text-red-300,.text-red-400):not(.admin-shell *) { color: #9b2c2c; }
+  html[data-theme='light'] :is(.text-green-300,.text-green-400):not(.admin-shell *) { color: #304f2f; }
+  html[data-theme='light'] :is(.text-yellow-400,.text-orange-400):not(.admin-shell *) { color: #795b23; }
+  html[data-theme='light'] :is(.text-blue-300,.text-blue-400):not(.admin-shell *) { color: #2b4f73; }
 }
 
 .shop-checkout-form [aria-invalid="true"] {

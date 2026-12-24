@@ -106,7 +106,7 @@ export default function AdminLoginGate({ identity }: { identity: AdminIdentity }
                             type="button"
                             onClick={() => void handleGoogle()}
                             disabled={loading}
-                            className="w-full bg-moon-accent text-moon-black py-3 text-sm tracking-widest font-medium hover:bg-white transition-all disabled:opacity-50"
+                            className="w-full bg-moon-accent text-moon-black py-3 text-sm tracking-widest font-medium hover:opacity-90 transition-all disabled:opacity-50"
                         >
                             {loading ? (
                                 <Loader2 className="animate-spin w-4 h-4 mx-auto" />
@@ -121,7 +121,7 @@ export default function AdminLoginGate({ identity }: { identity: AdminIdentity }
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="密碼"
                         autoFocus
-                        className="w-full bg-moon-dark border border-moon-border px-4 py-3 text-white text-sm focus:border-moon-accent outline-hidden transition-colors"
+                        className="w-full bg-moon-dark border border-moon-border px-4 py-3 text-moon-text text-sm focus:border-moon-accent outline-hidden transition-colors"
                     />
 
                     {error && (
@@ -131,7 +131,7 @@ export default function AdminLoginGate({ identity }: { identity: AdminIdentity }
                     <button
                         type="submit"
                         disabled={loading || !password.trim()}
-                        className="w-full bg-moon-accent text-moon-black py-3 text-sm tracking-widest font-medium hover:bg-white transition-all disabled:opacity-50"
+                        className="w-full bg-moon-accent text-moon-black py-3 text-sm tracking-widest font-medium hover:opacity-90 transition-all disabled:opacity-50"
                     >
                         {loading ? (
                             <Loader2 className="animate-spin w-4 h-4 mx-auto" />

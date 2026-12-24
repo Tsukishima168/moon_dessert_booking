@@ -3,24 +3,25 @@
 import { Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-const STORAGE_KEY = 'moonmoon-theme';
+// 預設淺色，和首頁一致；只有客人自己按過切換才記住。
+// 舊的 'moonmoon-theme' 一進站就會自動寫入 'dark'，分不出是不是客人選的，所以換新的名稱、不沿用。
+const STORAGE_KEY = 'moonmoon-theme-choice';
 
 type ThemeMode = 'dark' | 'light';
 
 function applyTheme(theme: ThemeMode) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
-  try { localStorage.setItem(STORAGE_KEY, theme); } catch { /* 本次主題仍可使用。 */ }
 }
 
 export default function ThemeToggle() {
   const [mounted, setMounted] = useState(false);
-  const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [theme, setTheme] = useState<ThemeMode>('light');
 
   useEffect(() => {
     let storedTheme: string | null = null;
     try { storedTheme = localStorage.getItem(STORAGE_KEY); } catch { /* 儲存受限時沿用預設主題。 */ }
-    const nextTheme = storedTheme === 'light' ? 'light' : 'dark';
+    const nextTheme = storedTheme === 'dark' ? 'dark' : 'light';
     setTheme(nextTheme);
     applyTheme(nextTheme);
     setMounted(true);
@@ -30,6 +31,7 @@ export default function ThemeToggle() {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
     applyTheme(nextTheme);
+    try { localStorage.setItem(STORAGE_KEY, nextTheme); } catch { /* 本次主題仍可使用。 */ }
   };
 
   if (!mounted) {
@@ -40,7 +42,7 @@ export default function ThemeToggle() {
         className="min-h-11 min-w-11 bg-moon-black border border-moon-border p-3 sm:p-4 opacity-60"
         aria-label="主題切換"
       >
-        <Sun size={18} className="text-moon-text sm:h-5 sm:w-5" />
+        <Moon size={18} className="text-moon-text sm:h-5 sm:w-5" />
       </button>
     );
   }

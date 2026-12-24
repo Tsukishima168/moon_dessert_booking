@@ -184,7 +184,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-TW" className={`${inter.variable} font-sans`} suppressHydrationWarning>
+    <html lang="zh-TW" data-theme="light" className={`${inter.variable} font-sans`} suppressHydrationWarning>
       <head>
         {/* Viewport and theme */}
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
@@ -216,13 +216,13 @@ export default function RootLayout({
             __html: `
               (function() {
                 try {
-                  var theme = localStorage.getItem('moonmoon-theme');
-                  var resolved = theme === 'light' ? 'light' : 'dark';
+                  var theme = localStorage.getItem('moonmoon-theme-choice');
+                  var resolved = theme === 'dark' ? 'dark' : 'light';
                   document.documentElement.dataset.theme = resolved;
                   document.documentElement.style.colorScheme = resolved;
                 } catch (error) {
-                  document.documentElement.dataset.theme = 'dark';
-                  document.documentElement.style.colorScheme = 'dark';
+                  document.documentElement.dataset.theme = 'light';
+                  document.documentElement.style.colorScheme = 'light';
                 }
               })();
             `,
