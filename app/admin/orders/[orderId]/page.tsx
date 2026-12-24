@@ -534,7 +534,7 @@ export default function AdminOrderEditPage() {
           </div>
         </section>
 
-        <p className="text-xs text-moon-muted leading-relaxed">商城會員自取新單請先儲存「已付款」，取貨後再儲存「完成」。每滿 NT$100 累積 1 點。收款後改價或完成後退款，請另行核對點數。</p>
+        <p className="text-xs text-moon-muted leading-relaxed">會員自取新單（地圖、商城）請先儲存「已付款」，取貨後再儲存「完成」。每滿 NT$100 累積 1 點。收款後改價或完成後退款，請另行核對點數。</p>
         {/* 備註 */}
         <section className="border border-moon-border bg-moon-dark/40 p-5">
           <h2 className="text-xs text-moon-muted tracking-widest mb-3">後台備註（客人看不到）</h2>
