@@ -29,8 +29,9 @@ async function main() {
   if (!process.env.VERCEL && !process.argv.includes('--force')) return;
   const committed = JSON.parse(await readFile('lib/page-dates.json', 'utf8'));
   const hashes = Object.fromEntries(await Promise.all(Object.keys(committed).map(async (page) => [page, contentHash(await readFile(`app${page}/page.tsx`, 'utf8'))])));
-  const live = await fetch('https://shop.kiwimu.com/page-dates.json', { signal: AbortSignal.timeout(8000) })
+  const readLive = () => fetch('https://shop.kiwimu.com/page-dates.json', { signal: AbortSignal.timeout(8000) })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  const live = await readLive() ?? await readLive();
   const dates = `${JSON.stringify(pickDates(hashes, live, committed, new Date().toISOString().slice(0, 10)), null, 2)}\n`;
   await Promise.all(['lib/page-dates.json', 'public/page-dates.json'].map((file) => writeFile(file, dates)));
   console.log(`page-dates：${Object.entries(JSON.parse(dates)).map(([page, { date }]) => `${page} ${date}`).join('、')}`);

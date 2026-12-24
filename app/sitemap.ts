@@ -2,6 +2,9 @@ import { MetadataRoute } from 'next';
 import { getMenuItems } from '@/lib/supabase';
 import pageDates from '@/lib/page-dates.json';
 
+// 每小時重算一次，後台上架或下架商品不用等重新部署。
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const baseUrl = 'https://shop.kiwimu.com';
     // 說明頁的 lastmod 由 scripts/page-dates.mjs 在建置時算出（內容真的有改才會變）。
@@ -57,7 +60,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ];
 
     // 動態收錄可售商品詳情頁（P0-1）：slug 優先，缺 slug 用 id。
-    // 讀取失敗（例如本機無 DB 連線）時只回靜態頁，不讓整份 sitemap 掛掉。
+    // 建置或本機讀不到資料庫時只回靜態頁，不讓整份 sitemap 掛掉。
+    // 上線後每小時重算時讀不到就丟錯，Next 會繼續用上一份，商品網址不會暫時消失。
     let productEntries: MetadataRoute.Sitemap = [];
     try {
         const menuItems = await getMenuItems();
@@ -70,6 +74,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             }));
     } catch (error) {
         console.error('sitemap: 讀取商品資料錯誤:', error);
+        if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') throw error;
     }
 
     return [...staticEntries, ...productEntries];
