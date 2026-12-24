@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { productCategoryLabel } from '@/lib/product-copy';
 import ProductListItem from '@/components/ProductListItem';
 import ProductRow from '@/components/ProductRow';
-import { getOrderableVariants, isStoreOnlyCategory } from '@/lib/orderable';
+import { getOrderableVariants, isPastSeasonItem, isStoreOnlyCategory } from '@/lib/orderable';
 import { isDeliveryAvailableInSettings } from '@/lib/delivery-type';
 import Banner from '@/components/Banner';
 import { MenuSkeleton } from '@/components/ui/MenuSkeleton';
@@ -81,12 +81,13 @@ export default function HomePageClient({
   }, [serverLoaded]);
 
   // 前端搜尋過濾（不重新呼叫 API）
+  const listedMenuItems = menuItems.filter(item => !isPastSeasonItem(item));
   const filteredMenuItems = searchQuery.trim()
-    ? menuItems.filter(item =>
+    ? listedMenuItems.filter(item =>
         item.name.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
         (item.description?.toLowerCase().includes(searchQuery.trim().toLowerCase()) ?? false)
       )
-    : menuItems;
+    : listedMenuItems;
 
   // 取得菜單資料和分類（SSR 已預抓且未切換 mbti／未重試時直接沿用，消除首屏空白與重複請求）
   useEffect(() => {
@@ -314,7 +315,7 @@ export default function HomePageClient({
             );
           })}</div>
         )}
-        {menuItems.length === 0 && <div className="shop-no-results"><p>目前沒有可預訂的甜點。</p><a href="https://line.me/R/ti/p/%40kiwimu" target="_blank" rel="noopener noreferrer">詢問月島甜點</a></div>}
+        {listedMenuItems.length === 0 && <div className="shop-no-results"><p>目前沒有可預訂的甜點。</p><a href="https://line.me/R/ti/p/%40kiwimu" target="_blank" rel="noopener noreferrer">詢問月島甜點</a></div>}
       </section>
 
       <section className="shop-order-guide"><div className="shop-container">

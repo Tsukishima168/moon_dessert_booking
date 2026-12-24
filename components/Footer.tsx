@@ -39,13 +39,13 @@ function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) 
   return (
     <div className="flex flex-col items-center sm:items-start gap-3">
       <span className="brand-eyebrow">{title}</span>
-      <ul className="flex flex-col items-center sm:items-start gap-2">
+      <ul className="flex flex-col items-center sm:items-start">
         {links.map((link) => (
           <li key={link.href}>
             {link.href.startsWith('tel:') ? (
               <a
                 href={link.href}
-                className="text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
+                className="inline-flex min-h-11 items-center text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
               >
                 {link.label}
               </a>
@@ -54,14 +54,14 @@ function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) 
                 href={link.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
+                className="inline-flex min-h-11 items-center text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
               >
                 {link.label}
               </a>
             ) : (
               <Link
                 href={link.href}
-                className="text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
+                className="inline-flex min-h-11 items-center text-xs sm:text-sm tracking-wide text-moon-muted hover:text-moon-accent transition-colors"
               >
                 {link.label}
               </Link>

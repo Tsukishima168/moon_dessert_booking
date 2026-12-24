@@ -357,25 +357,25 @@ export default async function ProductPage({ params }: ProductPageParams) {
             {productFaqs.map((faq) => (
               <details
                 key={faq.question}
-                className="border border-moon-border/60 bg-moon-dark/40 px-5 py-4"
+                className="border border-moon-border/60 bg-moon-dark/40 px-5 open:pb-4"
               >
-                <summary className="cursor-pointer text-sm font-medium text-moon-text leading-relaxed">
+                <summary className="cursor-pointer py-4 text-sm font-medium text-moon-text leading-relaxed">
                   {faq.question}
                 </summary>
-                <p className="brand-body text-sm text-moon-muted mt-3 leading-relaxed">
+                <p className="brand-body text-sm text-moon-muted leading-relaxed">
                   {faq.answer}
                 </p>
               </details>
             ))}
-            <p className="text-xs text-moon-muted pt-2 flex flex-wrap gap-4">
-              <Link href="/shipping" className="underline hover:text-moon-accent">取貨與配送說明</Link>
-              <Link href="/refund" className="underline hover:text-moon-accent">退換貨說明</Link>
-              <Link href="/faq" className="underline hover:text-moon-accent">全部常見問題</Link>
+            <p className="text-sm text-moon-muted flex flex-wrap gap-x-5">
+              <Link href="/shipping" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-moon-accent">取貨與配送說明</Link>
+              <Link href="/refund" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-moon-accent">退換貨說明</Link>
+              <Link href="/faq" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-moon-accent">全部常見問題</Link>
               <a
                 href="https://line.me/R/ti/p/%40kiwimu"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline hover:text-moon-accent"
+                className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-moon-accent"
               >
                 LINE@ @kiwimu 詢問
               </a>

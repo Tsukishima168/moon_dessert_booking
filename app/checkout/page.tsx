@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { useCartStore } from '@/store/cartStore';
-import { CheckCircle, LogIn, MapPin, RefreshCw, Tag, User } from 'lucide-react';
+import { CheckCircle, LogIn, MapPin, RefreshCw, Store, Tag, Truck, User } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { TAIWAN_CITIES } from '@/lib/taiwan-data';
@@ -1130,20 +1130,20 @@ export default function CheckoutPage() {
     <div className="shop-checkout min-h-screen bg-moon-black py-8 sm:py-12 lg:py-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* 步驟引導 */}
-        <div className="flex justify-center gap-4 sm:gap-8 mb-6 sm:mb-8">
+        <div className="flex justify-center gap-2 sm:gap-8 mb-6 sm:mb-8">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-moon-accent text-moon-black text-xs flex items-center justify-center">1</span>
-            <span className="text-xs text-moon-muted hidden sm:inline">選商品</span>
+            <span className="text-xs text-moon-muted">選商品</span>
           </div>
-          <div className="w-8 h-px bg-moon-border self-center" />
+          <div className="w-3 sm:w-8 h-px bg-moon-border self-center" />
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full border border-moon-accent text-moon-accent text-xs flex items-center justify-center">2</span>
-            <span className="text-xs text-moon-accent hidden sm:inline">填資料</span>
+            <span className="text-xs text-moon-accent">填資料</span>
           </div>
-          <div className="w-8 h-px bg-moon-border self-center" />
+          <div className="w-3 sm:w-8 h-px bg-moon-border self-center" />
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full border border-moon-border text-moon-muted text-xs flex items-center justify-center">3</span>
-            <span className="text-xs text-moon-muted hidden sm:inline">確認訂單</span>
+            <span className="text-xs text-moon-muted">確認訂單</span>
           </div>
         </div>
 
@@ -1166,7 +1166,7 @@ export default function CheckoutPage() {
 
         <div className="grid lg:grid-cols-2 gap-8 lg:gap-12">
           {/* 左側：訂單總覽 */}
-          <div>
+          <div className="min-w-0">
             <div className="shop-order-summary border border-moon-border bg-moon-dark p-4 sm:p-6 lg:p-8 sticky top-24">
               <h2 className="brand-title text-lg sm:text-xl mb-6 sm:mb-8">訂單摘要</h2>
               {/* Product List */}
@@ -1208,7 +1208,7 @@ export default function CheckoutPage() {
           </div>
 
           {/* 右側：表單 */}
-          <div>
+          <div className="min-w-0">
             <form onSubmit={handleSubmit(onSubmit)} className="shop-checkout-form border border-moon-border bg-moon-dark p-4 sm:p-6 lg:p-8 space-y-6">
 
               {/* Promo Code */}
@@ -1218,7 +1218,7 @@ export default function CheckoutPage() {
                   <input
                     value={promoInput}
                     onChange={e => setPromoInput(e.target.value)}
-                    className="flex-1 bg-moon-black border border-moon-border px-3 py-2 text-moon-text text-sm focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
+                    className="min-w-0 flex-1 bg-moon-black border border-moon-border px-3 py-2 text-moon-text text-sm focus:border-moon-accent outline-hidden placeholder:text-moon-muted"
                     placeholder="若有優惠碼請輸入"
                   />
                   <button
@@ -1337,13 +1337,13 @@ export default function CheckoutPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <label className={`border p-4 text-center transition-all ${!pickupAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'pickup' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="pickup" {...register('delivery_method')} disabled={!pickupAvailable} className="sr-only" />
-                    <div className="text-xl mb-1">🏪</div>
+                    <Store className="mx-auto mb-2 h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
                     <div className="text-xs">門市自取</div>
                     {!pickupAvailable && <div className="mt-1 text-xs text-moon-muted">暫停開放</div>}
                   </label>
                   <label className={`border p-4 text-center transition-all ${!deliveryAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'delivery' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="delivery" {...register('delivery_method')} disabled={!deliveryAvailable} className="sr-only" />
-                    <div className="text-xl mb-1">🚚</div>
+                    <Truck className="mx-auto mb-2 h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
                     <div className="text-xs">{deliveryConfig ? `宅配 (+${formatPrice(deliveryConfig.delivery_fee)})` : '宅配'}</div>
                     {!deliveryAvailable && <div className="mt-1 text-xs text-moon-muted">{deliveryBlockedByCart ? '含僅自取商品' : deliveryConfigLoading ? '確認中' : deliveryConfigFailed ? '暫時無法選擇' : '暫停開放'}</div>}
                   </label>
