@@ -5,7 +5,7 @@
  * 火焰忘卻模式：webhook 失敗不阻塞訂單流程，失敗記錄在 dead-letter log。
  */
 
-import { syncOrderEventToN8n, type OrderSyncPayload } from '@/lib/integrations/n8n'
+import { getN8nOrderWebhookUrl, syncOrderEventToN8n, type OrderSyncPayload } from '@/lib/integrations/n8n'
 import type { Order } from '@/lib/supabase'
 
 /**
@@ -15,6 +15,8 @@ import type { Order } from '@/lib/supabase'
 export async function handleOrderCreatedN8n(
   payload: Record<string, unknown>
 ): Promise<void> {
+  if (!getN8nOrderWebhookUrl()) return
+
   const order = payload.order as Order | undefined
 
   if (!order) {

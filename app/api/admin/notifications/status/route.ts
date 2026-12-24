@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { ensureAdmin } from '../../_utils/ensureAdmin'
 import { getDiscordConfigStatus } from '@/src/services/discord.service'
+import { getN8nOrderWebhookUrl } from '@/lib/integrations/n8n'
 
 function detectN8nMode(webhookUrl: string | undefined) {
   if (!webhookUrl) {
@@ -8,7 +9,7 @@ function detectN8nMode(webhookUrl: string | undefined) {
       isConfigured: false,
       mode: 'not_configured',
       host: null,
-      message: 'N8N webhook 未設定',
+      message: 'N8N 訂單同步未開啟',
     }
   }
 
@@ -63,7 +64,7 @@ export async function GET() {
   const discord = getDiscordConfigStatus()
   const resendConfigured =
     !!process.env.RESEND_API_KEY && !!process.env.RESEND_FROM_EMAIL
-  const webhookUrl = process.env.N8N_ORDER_WEBHOOK_URL
+  const webhookUrl = getN8nOrderWebhookUrl()
 
   return NextResponse.json({
     success: true,
