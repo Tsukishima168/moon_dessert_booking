@@ -508,12 +508,20 @@ await test('客戶分析標明僅計算商城訂單', async () => {
 const source = file => readFileSync(resolve(root, file), 'utf8');
 await test('結帳日期區：沒有內層捲動；不能選的日期看得清楚也分得出來', () => {
   const checkout = source('app/checkout/page.tsx');
-  const grid = checkout.slice(checkout.indexOf('grid grid-cols-5'), checkout.indexOf('已選：'));
+  const grid = checkout.slice(checkout.indexOf('grid grid-cols-7'), checkout.indexOf('已選：'));
+  assert.ok(grid.length > 0, '找不到日期區');
+  assert.match(grid, /gridColumnStart: weekdayOf\(date\) \+ 1/, '第一天要依星期對齊，同一個星期幾才會在同一欄');
   assert.doesNotMatch(grid, /max-h-|overflow-y/, '日期不該被切在內層捲動區');
   assert.doesNotMatch(grid, /text-\[\d+px\]|text-moon-muted\/|opacity-30/, '原因字太小或太淡');
   assert.match(grid, /border-dashed[^']*cursor-not-allowed/);
   assert.match(grid, /disabled \? '[^']*line-through/);
   assert.match(grid, /text-xs">\{reason\}/);
+});
+await test('結帳時段：自取先選日期才列時段；換日期清掉時段時說明原因', () => {
+  const checkout = source('app/checkout/page.tsx');
+  assert.match(checkout, /deliveryMethod === 'pickup' && !watchedPickupDate \? \(\s*<p[^>]*>先選上面的日期，再選時段。/);
+  assert.match(checkout, /setUnavailableSlot\(\/\^\\d\/\.test\(watchedPickupTime\) \? watchedPickupTime : ''\);\s+setValue\('pickup_time', ''\);/);
+  assert.match(checkout, /role="status"[^>]*>這天沒有 \{unavailableSlot\}，請重新選一個時段。/);
 });
 await test('淺色底的次要文字對比至少 4.5；深色模式色值不變', () => {
   const css = source('app/globals.css');
