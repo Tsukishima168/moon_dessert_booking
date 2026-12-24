@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
@@ -26,7 +26,7 @@ function load(file, stubs = {}, { env = {}, globals = {}, cache = new Map(), con
       const target = name.startsWith('@/') ? resolve(root, name.slice(2)) : name.startsWith('.') ? resolve(dirname(path), name) : null;
       assert.ok(target, `Unexpected external dependency: ${name}`);
       const alias = `@/${target.slice(root.length + 1)}`;
-      return Object.hasOwn(stubs, alias) ? stubs[alias] : load(`${target}.ts`, stubs, { env, globals, cache, console });
+      return Object.hasOwn(stubs, alias) ? stubs[alias] : load(existsSync(`${target}.ts`) ? `${target}.ts` : `${target}.tsx`, stubs, { env, globals, cache, console });
     },
   }, { filename: file });
   return module.exports;
@@ -58,7 +58,7 @@ function memoryDb(tables, hooks = {}) {
       neq: (key, value) => add(key, value, row => row[key] !== value),
       is: (key, value) => add(key, value, row => (row[key] ?? null) === value),
       in: (key, values) => add(key, values, row => values.includes(row[key])),
-      gte: (key, value) => add(key, value, row => Date.parse(row[key]) >= Date.parse(value)),
+      gte: (key, value) => add(key, value, row => key === 'pickup_time' ? row[key] >= value : Date.parse(row[key]) >= Date.parse(value)),
       lte: (key, value) => add(key, value, row => Date.parse(row[key]) <= Date.parse(value)),
       order: (key, options = {}) => { sort ??= { key, ascending: options.ascending ?? true }; return builder; },
       limit: count => { max = count; return builder; }, range: () => builder,
@@ -70,7 +70,7 @@ function memoryDb(tables, hooks = {}) {
 }
 
 /** 重複執行元件函式並保留 hook 狀態，讓後台頁面可以離線渲染。 */
-async function mountPage(file, stubs, globals) {
+async function mountPage(file, stubs, globals, props) {
   const slots = [], effects = [];
   let cursor = 0;
   const hooks = {
@@ -81,10 +81,11 @@ async function mountPage(file, stubs, globals) {
     },
     useEffect: fn => { const at = cursor++; if (!(at in slots)) { slots[at] = true; effects.push(fn); } },
     useMemo: fn => { cursor++; return fn(); },
+    useRef: value => { const at = cursor++; return slots[at] ??= { current: value }; },
   };
   const Page = load(file, { react: hooks, ...stubs }, { globals }).default;
   const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(done => setImmediate(done)); };
-  const tree = () => { cursor = 0; return Page(); };
+  const tree = () => { cursor = 0; return Page(props); };
   tree();
   effects.splice(0).forEach(fn => fn());
   await settle();
@@ -369,6 +370,7 @@ await test('後台存已付款會記收款時間，退回待付款會清掉', as
     const route = adminRoute('app/api/admin/orders/[orderId]/route.ts', null, {
       '../../_utils/ensureAdmin': admin,
       '@/src/repositories/order.repository': { findAdminOrderById: async () => existing },
+      '@/src/services/order-capacity-warning.service': { getCapacityWarning: async () => null },
       '@/src/lib/business-days': { parseDeliveryTime: () => null },
       '@/src/services/order-status-transition.service': {
         OrderConflictError: class extends Error {},
@@ -626,6 +628,282 @@ await test('會員優惠與最低消費訊息用同一種金額格式', async ()
   assert.deepEqual([low.valid, low.message], [false, '商品小計未達最低消費 NT$3,000。']);
   const ok = await service.validateCheckoutPromo('SAVE', 3000, 'u');
   assert.deepEqual([ok.valid, ok.discount_amount, ok.final_amount], [true, 1200, 1800]);
+});
+
+// ── 2026-12-23 後台修正 ────────────────────────────────
+/** 展開函式子元件，才點得到卡片裡的按鈕（只用於沒有 hook 的元件）。 */
+const expand = node => {
+  if (Array.isArray(node)) return node.map(expand);
+  if (!node || typeof node !== 'object') return node;
+  if (typeof node.type === 'function') return expand(node.type(node.props));
+  return { ...node, props: { ...node.props, children: expand(node.props?.children) } };
+};
+const buttons = (node, label) => Array.isArray(node) ? node.flatMap(child => buttons(child, label))
+  : !node || typeof node !== 'object' ? []
+  : [...(node.type === 'button' && text(node).includes(label) ? [node] : []), ...buttons(node.props?.children, label)];
+
+await test('菜單上下架、刪除失敗：提示且畫面不變；成功才更新', async () => {
+  const alerts = [];
+  let ok = false;
+  const pass = { __esModule: true, default: () => null };
+  const page = await mountPage('app/admin/menu/page.tsx', { 'next/image': pass,
+    '@/components/shared/empty-state': { EmptyState: () => null }, '@/components/shared/loading-state': { LoadingState: () => null },
+    '@/components/shared/page-header': { PageHeader: () => null }, '@/components/shared/search-filter-bar': { SearchFilterBar: () => null },
+  }, { alert: message => alerts.push(message), confirm: () => true, fetch: async (_, options) => options
+    ? Response.json({}, { status: ok ? 200 : 500 })
+    : Response.json({ items: [{ id: 'a', name: '測試蛋糕', category: 'c', price: 1, is_active: true, variants: [] }] }) });
+  const handler = name => page.find(node => node.type === 'button' && String(node.props.onClick).includes(name))[0].props.onClick;
+  const event = { stopPropagation() {}, preventDefault() {} };
+  const before = page.html();
+  for (const name of ['toggleActive', 'deleteItem']) {
+    handler(name)(event);
+    await page.settle();
+    assert.equal(page.html(), before, `${name} 失敗後畫面不該改變`);
+  }
+  assert.equal(alerts.length, 2);
+  assert.match(alerts[0], /下架失敗/);
+  assert.match(alerts[1], /刪除失敗/);
+  ok = true;
+  handler('toggleActive')(event);
+  await page.settle();
+  assert.notEqual(page.html(), before);
+  handler('deleteItem')(event);
+  await page.settle();
+  assert.doesNotMatch(page.html(), /測試蛋糕/);
+  assert.equal(alerts.length, 2);
+});
+
+const boardOrder = { id: '1', order_id: 'PAID', checkout_site: 'shop', customer_name: '客', phone: '1', email: 'a@example.invalid', pickup_time: '2099-01-01 13:00-14:00',
+  items: [], total_price: 100, final_price: 100, status: 'paid', delivery_method: 'pickup', created_at: '2026-12-20T00:00:00Z', updated_at: null };
+await test('改成可取貨（按鈕與拖曳）先確認，取消就不送出', async () => {
+  const sent = [], asked = [];
+  let answer = false;
+  const page = await mountPage('app/admin/page.tsx', dashboardStubs, {
+    window: { alert() {}, confirm: message => { asked.push(message); return answer; } },
+    fetch: async (url, options) => {
+      if (options?.method === 'PATCH') { sent.push(JSON.parse(options.body).status); return Response.json({ success: true }); }
+      return url.includes('/orders') ? Response.json({ success: true, data: [boardOrder] }) : new Response('{}');
+    } });
+  click(page, '訂單看板');
+  const drag = to => page.find(node => node.props?.onDragEnd)[0].props.onDragEnd({ source: { droppableId: 'paid' }, destination: { droppableId: to }, draggableId: 'PAID' });
+  const press = () => buttons(expand(page.find(node => node.props?.onDragEnd)[0]), '可取貨')[0].props.onClick({ stopPropagation() {} });
+  drag('ready'); press();
+  await page.settle();
+  assert.equal(asked.length, 2);
+  assert.match(asked[0], /寄/);
+  assert.deepEqual(sent, []);
+  answer = true;
+  drag('ready');
+  await page.settle();
+  press();
+  await page.settle();
+  assert.deepEqual(sent, ['ready', 'ready']);
+  drag('completed');
+  await page.settle();
+  assert.equal(asked.length, 4, '其他狀態不多問');
+});
+await test('儀表板金額標明不是實際營收', async () => {
+  const page = await mountPage('app/admin/page.tsx', dashboardStubs, { window: {}, fetch: async url => url.includes('/orders') ? Response.json({ success: true, data: [] }) : new Response('{}') });
+  assert.equal(page.html().match(/非實際營收，以試算表為準/g)?.length, 2);
+});
+
+/** 名額 RPC 用假資料照資料庫函式的規則計算：兩站合計、分取貨方式、排除已取消。 */
+function capacityDb(orders, settings) {
+  const tables = { orders, business_settings: Object.entries(settings).map(([setting_key, setting_value]) => ({ setting_key, setting_value, updated_at: 'v1' })) };
+  const setting = key => tables.business_settings.find(row => row.setting_key === key)?.setting_value;
+  return { tables, setting, db: { ...memoryDb(tables), rpc: async (name, args) => {
+    assert.equal(name, 'check_daily_capacity');
+    if (settings.rpcFails) return { data: null, error: { message: 'down' } };
+    const capacity = setting('daily_capacity');
+    const limit = capacity.special_dates[args.check_date] ?? capacity.default_limit;
+    const count = tables.orders.filter(o => o.pickup_time.slice(0, 10) === args.check_date && o.delivery_method === args.delivery_method_param && o.status !== 'cancelled').length;
+    return { data: [{ date: args.check_date, current_count: count, capacity_limit: limit, available: count < limit, reason: '' }], error: null };
+  } } };
+}
+const seat = (order_id, day, extra = {}) => ({ order_id, checkout_site: 'shop', customer_name: '客', phone: '1', email: null, items: [], final_price: 1, total_price: 1,
+  pickup_time: `${day} 13:00-14:00`, delivery_method: 'pickup', status: 'pending', created_at: '2026-12-20T00:00:00Z', updated_at: null, ...extra });
+// 2099-01-06 週二、01-07 週三、01-05 週一（固定公休）
+const FULL = '2099-01-06', FREE = '2099-01-07', MONDAY = '2099-01-05';
+const hours = { closed_days: [1], special_closures: ['2099-01-09'], special_openings: ['2099-01-12'] };
+await test('改取貨日／恢復已取消：滿單或公休先回 409，確認後才放行', async () => {
+  const run = async (order, body, settings = {}) => {
+    const { db, tables } = capacityDb([order, seat('A', FULL), seat('B', FULL, { checkout_site: 'map' }), seat('C', FREE), seat('X', FREE, { status: 'cancelled' })],
+      { daily_capacity: { default_limit: 2, special_dates: {} }, business_hours: hours, ...settings });
+    const { PATCH } = adminRoute('app/api/admin/orders/[orderId]/route.ts', db, { '@/lib/supabase-server': {},
+      '@/src/services/order-status-side-effects.service': { runOrderStatusSideEffects: async () => ({ channels: {} }) } });
+    const response = await PATCH({ json: async () => body }, { params: Promise.resolve({ orderId: order.order_id }) });
+    return { status: response.status, ...(await response.json()), saved: tables.orders[0] };
+  };
+  const moving = () => seat('ME', '2099-01-08');
+  const full = await run(moving(), { pickup_time: `${FULL} 13:00-14:00` });
+  assert.deepEqual([full.status, full.code], [409, 'CAPACITY_WARNING']);
+  assert.match(full.message, /已有 2 張訂單，上限 2 張/);
+  assert.equal(full.saved.pickup_time.slice(0, 10), '2099-01-08', '警告時不能寫入');
+  assert.equal((await run(moving(), { pickup_time: `${FULL} 13:00-14:00`, override_capacity: 'true' })).status, 409);
+  const forced = await run(moving(), { pickup_time: `${FULL} 13:00-14:00`, override_capacity: true });
+  assert.deepEqual([forced.status, forced.saved.pickup_time.slice(0, 10)], [200, FULL]);
+  assert.equal((await run(moving(), { pickup_time: `${FREE} 13:00-14:00` })).status, 200, '已取消的不佔名額');
+  assert.match((await run(moving(), { pickup_time: `${MONDAY} 13:00-14:00` })).message, /公休/);
+  assert.match((await run(moving(), { pickup_time: '2099-01-09 13:00-14:00' })).message, /店休/);
+  assert.equal((await run(moving(), { pickup_time: '2099-01-12 13:00-14:00' })).status, 200, '特別開店日可接');
+  assert.match((await run(moving(), { pickup_time: `${FREE} 13:00-14:00` }, { daily_capacity: { default_limit: 2, special_dates: { [FREE]: 0 } } })).message, /上限是 0/);
+  assert.equal((await run(seat('ME', '2099-01-08', { status: 'cancelled' }), { status: 'pending' })).status, 200);
+  assert.equal((await run(seat('ME', FULL, { status: 'cancelled' }), { status: 'pending' })).code, 'CAPACITY_WARNING');
+  assert.equal((await run(seat('ME', FULL), { pickup_time: `${FULL} 15:00-16:00` })).status, 200, '同一天改時段不算自己');
+  assert.equal((await run(seat('ME', FULL), { status: 'cancelled' })).status, 200);
+  assert.equal((await run(seat('ME', FULL), { status: 'paid' })).status, 200);
+  assert.equal((await run(seat('ME', '2099-01-08', { status: 'cancelled' }), { pickup_time: `${FULL} 13:00-14:00` })).status, 200, '仍是取消狀態不佔名額');
+  assert.equal((await run(seat('ME', '2099-01-08', { delivery_method: 'delivery' }), { pickup_time: `${FULL} 上午` })).status, 200, '宅配與自取分開算');
+  assert.match((await run(moving(), { pickup_time: `${FREE} 13:00-14:00` }, { rpcFails: true })).message, /無法確認/);
+});
+await test('訂單編輯頁：名額警告顯示原因，確認才帶 override 重送', async () => {
+  const run = async answer => {
+    const sent = [], asked = [], routes = [];
+    const none = () => null;
+    const page = await mountPage('app/admin/orders/[orderId]/page.tsx', {
+      'next/navigation': { useRouter: () => ({ push: to => routes.push(to) }), useParams: () => ({ orderId: 'ME' }) },
+      '@/components/shared/empty-state': { EmptyState: none }, '@/components/shared/loading-state': { LoadingState: none },
+      '@/components/shared/page-header': { PageHeader: none }, '@/components/shared/status-badge': { StatusBadge: none },
+    }, { window: { alert() {}, confirm: message => { asked.push(message); return answer; } }, fetch: async (_, options) => {
+      if (!options) return Response.json({ success: true, data: seat('ME', FULL, { status: 'cancelled' }) });
+      const body = JSON.parse(options.body);
+      sent.push(body);
+      return body.override_capacity ? Response.json({ success: true }) : Response.json({ success: false, code: 'CAPACITY_WARNING', message: '那天滿了。' }, { status: 409 });
+    } });
+    page.find(node => node.type === 'select' && node.props.value === 'cancelled')[0].props.onChange({ target: { value: 'pending' } });
+    click(page, '儲存');
+    click(page, '確認儲存');
+    await page.settle();
+    return { sent, asked, routes, html: page.html() };
+  };
+  const no = await run(false);
+  assert.match(no.asked[0], /那天滿了/);
+  assert.deepEqual([no.sent.length, no.routes.length], [1, 0]);
+  assert.match(no.html, /尚未儲存：那天滿了/);
+  const yes = await run(true);
+  assert.deepEqual(yes.sent.map(body => body.override_capacity), [undefined, true]);
+  assert.deepEqual(yes.routes, ['/admin/orders']);
+});
+
+await test('站外已接張數：扣當日上限、可復原，不碰店休與手動關閉', async () => {
+  const { db, setting } = capacityDb([], { daily_capacity: { default_limit: 8, special_dates: { '2098-12-31': 0, '2099-02-03': 3 }, note: 'keep' },
+    business_hours: { closed_days: [1], special_closures: ['2099-01-21', '2099-01-22'], special_openings: ['2099-02-09'] } });
+  const route = adminRoute('app/api/admin/capacity/offline/route.ts', db);
+  const put = async (date, count) => { const response = await route.PUT({ json: async () => ({ date, count }) }); return { status: response.status, ...(await response.json()) }; };
+  assert.equal((await put(FREE, 3)).status, 200);
+  assert.deepEqual(plain(setting('daily_capacity')), { default_limit: 8, note: 'keep', special_dates: { '2098-12-31': 0, '2099-02-03': 3, [FREE]: 5 }, offline_orders: { [FREE]: 3 } });
+  await put(FREE, 10);
+  assert.equal(setting('daily_capacity').special_dates[FREE], 0, '最低 0');
+  assert.equal((await put('2099-02-09', 2)).status, 200, '特別營業日（週一）可扣');
+  assert.equal(setting('daily_capacity').special_dates['2099-02-09'], 6);
+  const before = plain(setting('daily_capacity'));
+  for (const [date, count, reason] of [['2099-01-21', 1, /店休/], ['2099-01-22', 1, /店休/], [MONDAY, 1, /公休/], ['2098-12-31', 1, /關閉/], ['2098-12-31', 0, /關閉/],
+    ['2099-02-03', 1, /上限 3/], ['2020-01-01', 1, /過去/], ['2099-02-30', 1, /日期/], [FREE, 1.5, /整數/], [FREE, -1, /整數/], [FREE, '2', /整數/], [undefined, 1, /日期/]]) {
+    const result = await put(date, count);
+    assert.equal(result.status, 400, `${date} ${count}`);
+    assert.match(result.error, reason);
+  }
+  assert.deepEqual(plain(setting('daily_capacity')), before, '被拒絕時不能改設定');
+  for (const date of [FREE, '2099-02-09']) assert.equal((await put(date, 0)).status, 200);
+  assert.deepEqual(plain(setting('daily_capacity')), { default_limit: 8, note: 'keep', special_dates: { '2098-12-31': 0, '2099-02-03': 3 }, offline_orders: {} });
+});
+await test('設定剛被別人改過：站外張數不覆蓋', async () => {
+  const { replaceSettingVersion } = load('src/repositories/settings.repository.ts', { '@/lib/supabase-admin': { createAdminClient: () => memoryDb({ business_settings: [{ setting_key: 'k', setting_value: 1, updated_at: 'v2' }] }) } });
+  assert.equal(await replaceSettingVersion('k', 9, 'v1'), false);
+  assert.equal(await replaceSettingVersion('k', 9, 'v2'), true);
+});
+await test('儲存產能設定：站外張數隨新上限重算，舊分頁不洗掉紀錄，手動關閉優先', () => {
+  const { mergeDailyCapacity } = load('src/lib/offline-capacity.ts');
+  const merge = (submitted, current) => { const { special_dates, offline_orders } = plain(mergeDailyCapacity(submitted, current)); return { special_dates, offline_orders }; };
+  const current = { default_limit: 8, special_dates: { a: 6, z: 0 }, offline_orders: { a: 2 } };
+  assert.deepEqual(merge({ ...current, default_limit: 10 }, current), { special_dates: { a: 8, z: 0 }, offline_orders: { a: 2 } });
+  assert.deepEqual(merge({ default_limit: 8, special_dates: { z: 0 } }, current), { special_dates: { a: 6, z: 0 }, offline_orders: { a: 2 } });
+  assert.deepEqual(merge({ default_limit: 8, special_dates: { a: 0 } }, current), { special_dates: { a: 0 }, offline_orders: {} });
+  assert.deepEqual(merge(current, { default_limit: 8, special_dates: { z: 0 } }), { special_dates: { z: 0 }, offline_orders: {} }, '已復原的不能被舊分頁帶回來');
+});
+await test('設定 API 與設定頁：儲存產能不洗掉站外紀錄；鎖定清單只列手動鎖定', async () => {
+  const current = { default_limit: 8, special_dates: { '2099-01-07': 5, '2099-03-03': 0 }, offline_orders: { '2099-01-07': 3 } };
+  let written;
+  const { PUT } = adminRoute('app/api/admin/settings/route.ts', null, { '@/src/repositories/settings.repository': {
+    fetchBusinessSettings: async () => ({ daily_capacity: current }), updateBusinessSetting: async (_, value) => { written = plain(value); return value; } } });
+  await PUT({ json: async () => ({ setting_key: 'daily_capacity', setting_value: { default_limit: 10, special_dates: { '2099-03-03': 0 } } }) });
+  assert.deepEqual(written, { default_limit: 10, special_dates: { '2099-03-03': 0, '2099-01-07': 7 }, offline_orders: { '2099-01-07': 3 } });
+
+  const page = await mountPage('app/admin/settings/page.tsx', {
+    '@/components/shared/empty-state': { EmptyState: () => null }, '@/components/shared/loading-state': { LoadingState: () => null },
+    '@/components/shared/page-header': { PageHeader: () => null }, '@/components/admin/settings/ExtendedSettings': { __esModule: true, default: () => null },
+    '@/components/admin/settings/OfflineOrders': { __esModule: true, default: () => null },
+  }, { setTimeout() {}, document: {}, fetch: async () => Response.json({ reservation_rules: { min_advance_days: 3, max_advance_days: 60, allow_rush_orders: false, rush_order_fee_percentage: 20 }, daily_capacity: current }) });
+  assert.match(page.html(), /2099-03-03/);
+  assert.doesNotMatch(page.html(), /2099-01-07/);
+  const panel = () => page.find(node => node.props?.onSaved)[0].props;
+  panel().onSaved({ default_limit: 8, special_dates: { '2099-01-08': 6, '2099-03-03': 0 }, offline_orders: { '2099-01-08': 2 } });
+  assert.deepEqual(plain(panel().capacity), { default_limit: 8, special_dates: { '2099-01-08': 6, '2099-03-03': 0 }, offline_orders: { '2099-01-08': 2 } });
+});
+await test('站外接單區塊：送出日期張數、列出紀錄、可復原', async () => {
+  const sent = [], saved = [];
+  const capacity = { default_limit: 8, special_dates: { '2099-01-07': 5, '2099-03-03': 0 }, offline_orders: { '2099-01-07': 3 } };
+  const page = await mountPage('components/admin/settings/OfflineOrders.tsx', {}, { fetch: async (url, options) => { sent.push([url, JSON.parse(options.body)]); return Response.json({ success: true, data: capacity }); } },
+    { capacity, onSaved: value => saved.push(value) });
+  assert.match(page.html(), /2099-01-07：站外 3 張，網站還可接上限 5 張/);
+  assert.doesNotMatch(page.html(), /2099-03-03/, '手動關閉的日期不在這裡，不會被復原');
+  click(page, '扣除名額');
+  assert.equal(sent.length, 0);
+  page.find(node => node.props?.type === 'date')[0].props.onChange({ target: { value: '2099-01-08' } });
+  page.find(node => node.props?.type === 'number')[0].props.onChange({ target: { value: '2' } });
+  click(page, '扣除名額');
+  await page.settle();
+  click(page, '復原');
+  await page.settle();
+  assert.deepEqual(plain(sent.map(([, body]) => body)), [{ date: '2099-01-08', count: 2 }, { date: '2099-01-07', count: 0 }]);
+  assert.equal(saved.length, 2);
+});
+
+await test('未付款佔名額：只列今天起取貨的待付款單，確認後才取消', async () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
+  const db = memoryDb({ orders: [seat('LATER', '2099-02-01', { checkout_site: 'map' }), seat('TODAY', today), seat('PAST', '2020-01-01'), seat('PAID', '2099-01-01', { status: 'paid' }),
+    seat('GONE', '2099-01-01', { status: 'cancelled' }), seat('OTHER', '2099-01-01', { checkout_site: 'hidden' })] });
+  const listed = await (await adminRoute('app/api/admin/orders/unpaid/route.ts', db).GET({})).json();
+  assert.deepEqual(listed.data.map(row => row.order_id), ['TODAY', 'LATER']);
+  assert.equal((await adminRoute('app/api/admin/orders/unpaid/route.ts', db, { '@/app/api/admin/_utils/ensureAdmin': { ensureAdmin: async () => false } }).GET({})).status, 401);
+
+  const { waitedLabel } = load('components/admin/UnpaidHolds.tsx', { react: {} });
+  assert.equal(waitedLabel('2026-12-20T00:00:00Z', Date.parse('2026-12-22T05:30:00Z')), '2 天 5 小時');
+  const sent = [];
+  let answer = false, refreshed = 0;
+  const page = await mountPage('components/admin/UnpaidHolds.tsx', {}, { window: { alert() {}, confirm: () => answer }, fetch: async (url, options) => {
+    if (options) { sent.push([url, JSON.parse(options.body)]); return Response.json({ success: true }); }
+    return Response.json({ success: true, data: [seat('HOLD', '2099-01-01', { updated_at: 'v1' })] });
+  } }, { onCancelled: () => { refreshed++; } });
+  assert.match(page.html(), /已等/);
+  click(page, '取消並釋放');
+  await page.settle();
+  assert.equal(sent.length, 0);
+  answer = true;
+  click(page, '取消並釋放');
+  await page.settle();
+  assert.deepEqual(plain(sent), [['/api/admin/orders/HOLD', { status: 'cancelled', expected_updated_at: 'v1' }]]);
+  assert.equal(refreshed, 1);
+});
+
+await test('會員優惠次數排除已取消的單，恢復後重新計入', async () => {
+  const promo = { id: 'p', code: 'ONCE', description: '', discount_type: 'fixed', discount_value: 20, min_order_amount: 0, used_count: 0,
+    max_uses: null, valid_from: null, valid_until: null, is_active: true, member_only: true, per_member_limit: 1 };
+  const order = { order_id: 'O', promo_code: 'ONCE', user_id: 'u', checkout_site: 'shop', status: 'pending' };
+  const service = load('src/services/promo-checkout.service.ts', { '@/lib/supabase-admin': { createAdminClient: () => memoryDb({ promo_codes: [promo], orders: [order],
+    shop_promo_usages: [{ promo_code_id: 'p', order_id: 'O', user_id: 'u', state: 'reserved' }] }) } });
+  for (const [status, valid] of [['pending', false], ['cancelled', true], ['paid', false], [null, false]]) {
+    order.status = status;
+    assert.equal((await service.validateCheckoutPromo('ONCE', 100, 'u')).valid, valid, String(status));
+    const [offer] = await service.listMemberOffers('u');
+    assert.deepEqual([offer.used_count, offer.available], [valid ? 0 : 1, valid]);
+  }
+});
+
+await test('不影響前台的設定欄位有標明，且程式沒有其他讀取處', () => {
+  const settings = source('components/admin/settings/ExtendedSettings.tsx');
+  assert.equal(settings.match(/僅供內部紀錄，不會改變前台/g)?.length, 4);
+  assert.doesNotMatch(source('lib/notifications.ts'), /store\.(phone|line_id)|weekday_hours|weekend_hours/);
 });
 
 if (failures.length) { console.error(`${failures.length} 項失敗`); process.exit(1); }

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import { pickupTimeLabel } from '@/src/lib/order-scope';
+import UnpaidHolds from '@/components/admin/UnpaidHolds';
 import { DragDropContext, Draggable, Droppable, DropResult } from '@hello-pangea/dnd';
 
 // 訂單狀態配置（包含 cancelled 用於篩選顯示）
@@ -183,6 +184,11 @@ export default function AdminPage() {
     };
 
     const updateStatus = async (orderId: string, newStatus: string) => {
+        if (newStatus === 'ready') {
+            const order = orders.find(o => o.order_id === orderId);
+            const mail = order?.email ? '會立刻寄出取貨通知信給客人。' : '這張訂單沒有 Email，不會寄信給客人。';
+            if (!window.confirm(`確定把 ${order?.customer_name ?? ''} 的訂單 ${orderId} 改成「可取貨」？\n${mail}`)) return;
+        }
         setUpdating(orderId);
         try {
             const response = await fetch(`/api/admin/orders/${orderId}`, {
@@ -508,7 +514,8 @@ export default function AdminPage() {
                                     <div>
                                         <p className="text-moon-muted text-sm mb-1">今日訂單</p>
                                         <p className="text-3xl font-light text-moon-accent">{stats?.todayOrders || 0}</p>
-                                        <p className="text-xs text-moon-muted mt-2">營收：${(stats?.todayRevenue || 0).toLocaleString()}</p>
+                                        <p className="text-xs text-moon-muted mt-2">今日營收：${(stats?.todayRevenue || 0).toLocaleString()}</p>
+                                        <p className="text-xs text-moon-muted mt-1">非實際營收，以試算表為準</p>
                                     </div>
                                     <Package className="text-moon-accent/30" size={32} />
                                 </div>
@@ -548,12 +555,15 @@ export default function AdminPage() {
                                     <div>
                                         <p className="text-moon-muted text-sm mb-1">清單金額（已付款起）</p>
                                         <p className="text-3xl font-light text-green-400">${(stats?.totalRevenue || 0).toLocaleString()}</p>
-                                        <p className="text-xs text-moon-muted mt-2">排除待付款訂單</p>
+                                        <p className="text-xs text-moon-muted mt-2">最近 200 筆，排除待付款訂單</p>
+                                        <p className="text-xs text-moon-muted mt-1">非實際營收，以試算表為準</p>
                                     </div>
                                     <DollarSign className="text-green-400/30" size={32} />
                                 </div>
                             </div>
                         </div>}
+
+                        <UnpaidHolds onCancelled={loadOrders} />
 
                         {/* 快速操作 */}
                         <div className="border border-moon-border bg-moon-dark/70 p-6">

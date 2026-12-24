@@ -161,10 +161,10 @@ function StoreInfoSection({
       <Field label="店名">
         <input className={inputCls} value={f.name} onChange={(e) => setF((p) => ({ ...p, name: e.target.value }))} />
       </Field>
-      <Field label="電話">
+      <Field label="電話" hint="僅供內部紀錄，不會改變前台">
         <input className={inputCls} value={f.phone} onChange={(e) => setF((p) => ({ ...p, phone: e.target.value }))} />
       </Field>
-      <Field label="LINE ID">
+      <Field label="LINE ID" hint="僅供內部紀錄，不會改變前台">
         <input className={inputCls} value={f.line_id} onChange={(e) => setF((p) => ({ ...p, line_id: e.target.value }))} />
       </Field>
       <Field label="客服 Email" hint="訂單通知信顯示用">
@@ -467,10 +467,10 @@ function BusinessHoursSection({
       onSave={handleSave}
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Field label="平日時段" hint="例如 10:00-18:00">
+        <Field label="平日時段" hint="例如 10:00-18:00。僅供內部紀錄，不會改變前台">
           <input className={inputCls} value={f.weekday_hours} onChange={(e) => setF((p) => ({ ...p, weekday_hours: e.target.value }))} />
         </Field>
-        <Field label="週末時段">
+        <Field label="週末時段" hint="僅供內部紀錄，不會改變前台">
           <input className={inputCls} value={f.weekend_hours} onChange={(e) => setF((p) => ({ ...p, weekend_hours: e.target.value }))} />
         </Field>
       </div>

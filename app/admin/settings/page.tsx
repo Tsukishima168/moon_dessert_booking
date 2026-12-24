@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { LoadingState } from '@/components/shared/loading-state';
 import { PageHeader } from '@/components/shared/page-header';
 import ExtendedSettings from '@/components/admin/settings/ExtendedSettings';
+import OfflineOrders from '@/components/admin/settings/OfflineOrders';
 import { numberInputValue, parseNumberInput, validateSettingNumbers } from '@/src/lib/settings-validation';
 
 interface ReservationRules {
@@ -18,11 +19,20 @@ interface ReservationRules {
 interface DailyCapacity {
     default_limit: number;
     special_dates: Record<string, number>;
+    /** 站外已接張數；對應日期的 special_dates 由系統換算 */
+    offline_orders?: Record<string, number>;
 }
 
 interface BusinessSettings {
     reservation_rules: ReservationRules;
     daily_capacity: DailyCapacity;
+}
+
+/** 站外接單是立即存檔；頁面上還沒儲存的手動鎖定要保留，只換掉站外紀錄對應的日期。 */
+function keepUnsavedLocks(draft: DailyCapacity, saved: { special_dates: Record<string, number>; offline_orders: Record<string, number> }) {
+    const dates = Object.fromEntries(Object.entries(draft.special_dates).filter(([date]) => draft.offline_orders?.[date] === undefined));
+    for (const date of Object.keys(saved.offline_orders)) dates[date] = saved.special_dates[date];
+    return dates;
 }
 
 export default function SettingsPage() {
@@ -130,6 +140,10 @@ export default function SettingsPage() {
             </div>
         );
     }
+
+    // 站外接單換算出來的日期列在自己的區塊，不混進手動鎖定清單。
+    const lockedDates = Object.entries(settings.daily_capacity.special_dates)
+        .filter(([date]) => settings.daily_capacity.offline_orders?.[date] === undefined);
 
     return (
         <div className="min-h-screen bg-moon-black p-6">
@@ -297,7 +311,9 @@ export default function SettingsPage() {
                                         if (!newDate) return;
 
                                         if (settings.daily_capacity.special_dates[newDate] !== undefined) {
-                                            alert('這個日期已經在清單中了！');
+                                            alert(settings.daily_capacity.offline_orders?.[newDate] !== undefined
+                                                ? '這天有站外接單紀錄，請先在下方復原再關閉預訂。'
+                                                : '這個日期已經在清單中了！');
                                             return;
                                         }
 
@@ -322,15 +338,15 @@ export default function SettingsPage() {
                             </div>
 
                             {/* 已鎖定日期列表 */}
-                            {Object.keys(settings.daily_capacity.special_dates).length > 0 ? (
+                            {lockedDates.length > 0 ? (
                                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                                    {Object.entries(settings.daily_capacity.special_dates)
+                                    {lockedDates
                                         .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
                                         .map(([date, limit]) => (
                                             <div key={date} className="flex items-center justify-between bg-moon-dark px-3 py-2 border border-moon-border rounded">
                                                 <div>
                                                     <span className="text-moon-text text-sm block">{date}</span>
-                                                    <span className="text-red-400 text-xs">產能: {limit} (關閉)</span>
+                                                    <span className="text-red-400 text-xs">{limit === 0 ? '產能: 0 (關閉)' : `當日上限: ${limit}`}</span>
                                                 </div>
                                                 <button
                                                     className="text-moon-muted hover:text-red-500 transition-colors p-1"
@@ -359,6 +375,18 @@ export default function SettingsPage() {
                                 </div>
                             )}
                         </div>
+
+                        <OfflineOrders
+                            capacity={settings.daily_capacity}
+                            onSaved={(saved) => setSettings((current) => current && {
+                                ...current,
+                                daily_capacity: {
+                                    ...current.daily_capacity,
+                                    special_dates: keepUnsavedLocks(current.daily_capacity, saved),
+                                    offline_orders: saved.offline_orders,
+                                },
+                            })}
+                        />
 
                         <button
                             onClick={saveDailyCapacity}

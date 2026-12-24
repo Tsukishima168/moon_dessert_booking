@@ -719,7 +719,7 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   let admin = false, settings = {}, syncs = 0;
   const sent = [], discord = [], writes = [], logs = new Map();
   let rejectShop = true, settingsUnavailable = false;
-  const db = { from(table) {
+  const db = { rpc: async () => ({ data: [{ available: true }], error: null }), from(table) {
     if (table === 'notification_logs') {
       const criteria = {};
       let changes;
@@ -768,7 +768,7 @@ console.log('PASS: CSV, marketing escaping/context/gates, same-origin+RSC, order
   const stubs = {
     'next/server': { NextResponse: Response },
     '@/app/api/admin/_utils/ensureAdmin': { ensureAdmin: async () => admin },
-    '@/lib/supabase-admin': { createAdminClient: () => db },
+    '@/lib/supabase-admin': { createAdminClient: () => db }, '@/lib/supabase-server': {},
     '@/src/repositories/settings.repository': { fetchBusinessSettings: async () => {
       if (settingsUnavailable) throw new Error('offline');
       return { notification_settings: settings };

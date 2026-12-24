@@ -195,7 +195,7 @@ export default function AdminOrderEditPage() {
   };
 
   // 確認摘要後實際送出
-  const handleConfirmSave = async () => {
+  const handleConfirmSave = async (overrideCapacity = false) => {
     if (!order) return;
     setSaveError('');
     setSaving(true);
@@ -214,7 +214,7 @@ export default function AdminOrderEditPage() {
       const res = await fetch(`/api/admin/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...changes, expected_updated_at: order.updated_at ?? null }),
+        body: JSON.stringify({ ...changes, expected_updated_at: order.updated_at ?? null, ...(overrideCapacity && { override_capacity: true }) }),
       });
       const json = await res.json();
       if (json.success) {
@@ -223,6 +223,9 @@ export default function AdminOrderEditPage() {
           .map(([key]) => key);
         if (failed.length) window.alert(`訂單已儲存，${failed.join('、')} 通知失敗。請核對通知，無須再改一次訂單。`);
         router.push('/admin/orders');
+      } else if (json.code === 'CAPACITY_WARNING') {
+        if (window.confirm(`${json.message}\n仍要儲存這個變更嗎？`)) return await handleConfirmSave(true);
+        setSaveError(`尚未儲存：${json.message}`);
       } else {
         setConflict(res.status === 409);
         setSaveError(json.message || '儲存失敗');
@@ -244,6 +247,8 @@ export default function AdminOrderEditPage() {
 
     if (form.status !== order.status)
       lines.push(`狀態：${ORDER_STATUS[order.status as keyof typeof ORDER_STATUS] ?? order.status} → ${ORDER_STATUS[form.status as keyof typeof ORDER_STATUS] ?? form.status}`);
+    if (form.status !== order.status && form.status === 'ready' && order.email)
+      lines.push('儲存後會立刻寄出取貨通知信給客人');
 
     if (computedFinal !== (order.final_price ?? order.total_price))
       lines.push(`金額：$${order.final_price ?? order.total_price} → $${computedFinal}`);
@@ -573,7 +578,7 @@ export default function AdminOrderEditPage() {
             )}
             <div className="flex gap-3 pt-2">
               <button
-                onClick={handleConfirmSave}
+                onClick={() => handleConfirmSave()}
                 disabled={summaryLines.length === 0}
                 className="flex-1 py-2 bg-moon-accent text-moon-black text-xs tracking-wider hover:bg-white transition-colors disabled:opacity-40"
               >
