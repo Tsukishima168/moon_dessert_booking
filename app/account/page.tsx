@@ -145,8 +145,12 @@ export default function AccountPage() {
   const handleLogout = async () => {
     try {
       setSigningOut(true);
-      await supabase.auth.signOut();
-      await clearServerSession();
+      setError(null);
+      if (!await clearServerSession()) {
+        throw new Error('server_logout_failed');
+      }
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
       router.push('/');
       router.refresh();
     } catch (logoutError) {

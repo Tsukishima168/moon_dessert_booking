@@ -8,6 +8,7 @@ import {
 } from '@/src/services/order.service'
 import { setConsent } from '@/src/repositories/marketing.repository'
 import { generateOrderPaymentToken, orderPaymentCookieName, ORDER_PAYMENT_TOKEN_TTL_S } from '@/src/lib/order-payment-token'
+import { checkOrderCreateRateLimit } from '@/src/lib/order-rate-limit'
 import { isSameOriginMutation } from '@/src/lib/request-origin'
 
 // 伺服器端上限，數字比照 map 站 api/map-order.ts；結帳頁備註上限 300 字，正常訂單不會碰到。
@@ -95,6 +96,15 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
+    }
+
+    // 靜態欄位格式過關後再計每分鐘限流，避免客人單純漏填表單也扣掉額度；任何合法請求進 DB 前一律受限。
+    const rateCheck = await checkOrderCreateRateLimit(request)
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { success: false, message: '送出次數太頻繁，請稍候一分鐘再試。' },
+        { status: 429, headers: { 'Retry-After': String(rateCheck.retryAfterSec ?? 60) } }
+      )
     }
 
     // 取得登入用戶（允許未登入）

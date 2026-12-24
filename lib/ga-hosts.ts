@@ -18,7 +18,7 @@ export const LEGACY_PRODUCTION_ALIASES = [
 /** 送進 GA4 page_location／landing_url 前要拿掉的參數：站內追蹤欄位、內部標記、可能含個資或一次性憑證的鍵。utm_* 保留。 */
 export const PAGE_LOCATION_DROP_PARAMS = [
   'from', 'source', 'source_site', 'origin_path', 'entry_surface', 'destination_type', 'kw_internal',
-  'email', 'phone', 'tel', 'name', 'token', 'code', 'claim', 'order', 'order_id', 'orderId', 'transactionId', 'session', 'access_token',
+  'email', 'phone', 'tel', 'name', 'token', 't', 'code', 'claim', 'order', 'order_id', 'orderId', 'transactionId', 'session', 'access_token',
 ];
 
 export function isProductionHost(hostname: string): boolean {
@@ -61,7 +61,7 @@ window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
     // 從 LINE Pay 付款頁、Google／LINE 登入頁回來時，不把它們當成新來源。
     try {
       var refHost = document.referrer ? new URL(document.referrer).hostname : '';
-      if (/(^|\.)(web-pay\.line\.me|sandbox-web-pay\.line\.me|access\.line\.me|accounts\.google\.com|accounts\.google\.com\.tw)$/.test(refHost)) config.ignore_referrer = true;
+      if (/(^|\\.)(web-pay\\.line\\.me|sandbox-web-pay\\.line\\.me|access\\.line\\.me|accounts\\.google\\.com|accounts\\.google\\.com\\.tw)$/.test(refHost)) config.ignore_referrer = true;
     } catch (e) {}
     window.gtag('js', new Date());
     // MBTI 類型（kw_attr，kiwimu 測驗完成時寫入）設成使用者屬性；只有 16 型代碼。

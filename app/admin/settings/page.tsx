@@ -315,7 +315,7 @@ export default function SettingsPage() {
                                         });
                                         dateInput.value = ''; // 清空欄位
                                     }}
-                                    className="bg-moon-white text-moon-black px-4 py-2 text-sm font-bold rounded hover:bg-moon-accent transition-colors"
+                                    className="bg-moon-accent text-moon-black px-4 py-2 text-sm font-bold rounded hover:bg-moon-text transition-colors"
                                 >
                                     新增鎖定日期
                                 </button>

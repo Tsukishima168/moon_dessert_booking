@@ -18,6 +18,8 @@ export const contentHash = (source) => createHash('sha256').update(source
   .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
   .replace(/\s+/g, '')).digest('hex').slice(0, 16);
 
+export const taipeiToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(now);
+
 export function pickDates(hashes, live, committed, today) {
   return Object.fromEntries(Object.entries(hashes).map(([page, hash]) => {
     const known = [live?.[page], committed[page]].filter((entry) => entry?.hash === hash).map((entry) => entry.date).sort().at(-1);
@@ -32,7 +34,7 @@ async function main() {
   const readLive = () => fetch('https://shop.kiwimu.com/page-dates.json', { signal: AbortSignal.timeout(8000) })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
   const live = await readLive() ?? await readLive();
-  const dates = `${JSON.stringify(pickDates(hashes, live, committed, new Date().toISOString().slice(0, 10)), null, 2)}\n`;
+  const dates = `${JSON.stringify(pickDates(hashes, live, committed, taipeiToday()), null, 2)}\n`;
   await Promise.all(['lib/page-dates.json', 'public/page-dates.json'].map((file) => writeFile(file, dates)));
   console.log(`page-dates：${Object.entries(JSON.parse(dates)).map(([page, { date }]) => `${page} ${date}`).join('、')}`);
 }
