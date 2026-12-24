@@ -352,6 +352,29 @@ await test('客戶名單：顯示最新姓名、排除已取消，人數與總�
   }
 });
 
+await test('後台存已付款會記收款時間，退回待付款會清掉', async () => {
+  const patch = async (existing, status) => {
+    let sent;
+    const route = adminRoute('app/api/admin/orders/[orderId]/route.ts', null, {
+      '../../_utils/ensureAdmin': admin,
+      '@/src/repositories/order.repository': { findAdminOrderById: async () => existing },
+      '@/src/lib/business-days': { parseDeliveryTime: () => null },
+      '@/src/services/order-status-transition.service': {
+        OrderConflictError: class extends Error {},
+        updateAdminOrderWithStatusEffects: async (_order, payload) => { sent = payload; return { updatedOrder: {}, notificationResult: null }; },
+      },
+    });
+    const response = await route.PATCH({ json: async () => ({ status }) }, { params: Promise.resolve({ orderId: 'QA' }) });
+    assert.equal(response.status, 200);
+    return sent;
+  };
+  assert.ok(Date.parse((await patch({ status: 'pending', payment_date: null }, 'paid')).payment_date));
+  assert.equal('payment_date' in await patch({ status: 'ready', payment_date: '2026-12-24T00:00:00Z' }, 'paid'), false, '不覆蓋原本的收款時間');
+  assert.equal((await patch({ status: 'paid', payment_method: 'transfer', payment_date: '2026-12-24T00:00:00Z' }, 'pending')).payment_date, null);
+  assert.equal('payment_date' in await patch({ status: 'paid', payment_method: 'line_pay', payment_date: '2026-12-24T00:00:00Z' }, 'pending'), false, 'LINE Pay 的付款時間要保留');
+  assert.equal('payment_date' in await patch({ status: 'paid', payment_date: null }, 'completed'), false);
+});
+
 await test('CSV 建立時間是台灣時間', async () => {
   const db = memoryDb({ orders: [{ checkout_site: 'shop', order_id: 'TW', created_at: '2026-12-17T16:30:05.123456+00:00', items: [], final_price: 0, total_price: 9 }] });
   const csv = await (await adminRoute('app/api/admin/orders/export/route.ts', db).GET(get('site=shop'))).text();

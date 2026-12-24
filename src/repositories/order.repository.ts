@@ -43,6 +43,7 @@ export interface UpdateOrderPayload {
   payment_method?: string | null
   linepay_transaction_id?: string | null
   status?: string
+  payment_date?: string | null
   admin_notes?: string | null
   updated_at?: string
 }

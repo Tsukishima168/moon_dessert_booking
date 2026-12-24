@@ -50,20 +50,23 @@ insert into orders(n,user_id,final_price,checkout_site,delivery_method)
  from profiles cross join (values
   (20,250,'map','pickup',false),(21,300,'map','pickup',true),(22,300,'shop','pickup',true),
   (23,400,'map','pickup',true),(24,300,'map','pickup',true),(25,300,'map','delivery',false),
-  (26,300,'map','pickup',false),(27,300,'other','pickup',false),(28,300,'map','pickup',true),(29,300,'map','pickup',true)) t(n,amount,site,method,claimed);
+  (26,300,'map','pickup',false),(27,300,'other','pickup',false),(28,300,'map','pickup',true),(29,300,'map','pickup',true),(30,300,'map','pickup',true)) t(n,amount,site,method,claimed);
 update orders set created_at='2026-12-01' where n=29;                    -- 啟用前的舊單
 update orders set user_id=(select id from profiles) where n in (21,22,29);
 update orders set status='paid' where n in (20,21,22,23,24,25,27,29);
 update orders set user_id=(select id from profiles) where n=23;          -- 付款後、取貨前認領
 update orders set status='ready' where n=28;
+update orders set status='paid',payment_date=now() where n=30;            -- 後台存已付款會寫收款時間
+update orders set status='ready' where n=30;
+update orders set user_id=(select id from profiles) where n=30;          -- 可取貨後才認領：照給
 update orders set user_id=(select id from profiles) where n=28;          -- 沒登記收款就認領：要核對
-update orders set status='completed' where n between 20 and 29;          -- 26 沒先存已付款
+update orders set status='completed' where n between 20 and 30;          -- 26 沒先存已付款
 update orders set user_id=(select id from profiles) where n=24;          -- 取貨後才認領：不給
-update orders set status='completed' where n between 20 and 29;
+update orders set status='completed' where n between 20 and 30;
 do $$
 begin
-  assert (select points from profiles)=145+2+3+3+4, (select points::text from profiles);
-  assert (select count(*) from point_transactions where source='map' and device_id='map-server')=3;
+  assert (select points from profiles)=145+2+3+3+4+3, (select points::text from profiles);
+  assert (select count(*) from point_transactions where source='map' and device_id='map-server')=4;
   assert (select count(*) from shop_pickup_points p join orders o on o.id=p.order_id where o.n in (24,25,27,29))=0;
   assert (select needs_review and granted_at is null from shop_pickup_points p join orders o on o.id=p.order_id where o.n=26);
   assert (select needs_review and granted_at is null from shop_pickup_points p join orders o on o.id=p.order_id where o.n=28);

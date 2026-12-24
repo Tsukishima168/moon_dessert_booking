@@ -144,6 +144,13 @@ export async function PATCH(
       return NextResponse.json({ success: false, message: '沒有要更新的欄位' }, { status: 400 });
     }
 
+    // 記下收款時間：訪客在「可取貨」後才存進護照，點數規則要靠它確認已收款。
+    if (payload.status === 'paid' && !existingOrder.payment_date) {
+      payload.payment_date = new Date().toISOString();
+    } else if (payload.status === 'pending' && existingOrder.payment_method !== 'line_pay' && existingOrder.payment_date) {
+      payload.payment_date = null;
+    }
+
     const { updatedOrder, notificationResult } = await updateAdminOrderWithStatusEffects(
       existingOrder,
       payload as UpdateOrderPayload

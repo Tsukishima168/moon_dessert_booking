@@ -22,8 +22,8 @@ for n in 1 2 3; do
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 psql -X -v ON_ERROR_STOP=1 -q -c "do \$\$ begin
-  assert (select points from profiles)=175, (select points::text from profiles);
-  assert (select count(*) from point_transactions)=11;
+  assert (select points from profiles)=178, (select points::text from profiles);
+  assert (select count(*) from point_transactions)=12;
   assert (select count(*) from point_transactions where action='mbti_first_save' and points=5)=1;
   assert (select count(*) from mbti.test_runs)=6;
 end \$\$;"

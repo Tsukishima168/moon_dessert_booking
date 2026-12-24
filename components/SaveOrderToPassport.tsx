@@ -6,7 +6,7 @@ import { trackShopEvent } from '@/lib/shop-analytics';
 import { openPassportLogin } from '@/src/lib/auth-storage';
 
 /** 訪客下單後，登入把這筆訂單存進護照。訂單憑證在 httpOnly cookie，這裡只需要訂單編號。 */
-export default function SaveOrderToPassport({ orderId, onSaved }: { orderId: string; onSaved: () => void }) {
+export default function SaveOrderToPassport({ orderId, pickup, onSaved }: { orderId: string; pickup: boolean; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -48,7 +48,7 @@ export default function SaveOrderToPassport({ orderId, onSaved }: { orderId: str
 
   return (
     <div className="border border-moon-border/30 p-4 space-y-3">
-      <p className="text-sm leading-relaxed text-moon-text">把這筆訂單存進護照，之後登入就查得到。取貨前存好，取貨完成後實付每滿 NT$100 累積 1 點。</p>
+      <p className="text-sm leading-relaxed text-moon-text">把這筆訂單存進護照，之後登入就查得到。{pickup && '現在存好，取貨完成後實付每滿 NT$100 累積 1 點。'}</p>
       <button type="button" onClick={() => void start()} disabled={busy}
         className="flex min-h-11 w-full items-center justify-center border border-moon-border text-sm text-moon-text transition-colors hover:border-moon-accent disabled:opacity-60">
         {busy ? '處理中…' : '登入並存進護照'}

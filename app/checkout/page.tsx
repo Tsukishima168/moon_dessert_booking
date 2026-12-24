@@ -50,6 +50,8 @@ interface PendingOrderSnapshot {
   lineMessage?: string;
   /** false＝訪客下單，成功畫面會提供「存進護照」；舊快照沒有這個欄位就不顯示。 */
   memberLinked?: boolean;
+  /** 自取才有取貨點數；舊快照沒有這個欄位就不提點數。 */
+  isPickup?: boolean;
   createdAt: string;
 }
 
@@ -125,6 +127,7 @@ export default function CheckoutPage() {
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [memberLinked, setMemberLinked] = useState<boolean | undefined>();
+  const [isPickupOrder, setIsPickupOrder] = useState(false);
   const [orderId, setOrderId] = useState('');
   const [confirmedName, setConfirmedName] = useState('');
   const [confirmedAmount, setConfirmedAmount] = useState(0);
@@ -207,6 +210,7 @@ export default function CheckoutPage() {
       setLinePayUrl(pending.linePayUrl || '');
       setLineMessage(pending.lineMessage || '');
       setMemberLinked(pending.memberLinked);
+      setIsPickupOrder(pending.isPickup === true);
       setOrderSuccess(true);
       return true;
     } catch (error) {
@@ -802,6 +806,7 @@ export default function CheckoutPage() {
         setLinePayUrl(lineUrl);
         setLineMessage(msg);
         setMemberLinked(result.member_linked);
+        setIsPickupOrder(data.delivery_method === 'pickup');
         persistPendingOrder({
           orderId: newOrderId,
           customerName: data.customer_name,
@@ -810,6 +815,7 @@ export default function CheckoutPage() {
           linePayUrl: lineUrl,
           lineMessage: msg,
           memberLinked: result.member_linked,
+          isPickup: data.delivery_method === 'pickup',
           createdAt: new Date().toISOString(),
         });
         // 儲存聯絡資料到 profile（登入用戶）；會員已有的名字與電話不會被收件人資料蓋掉
@@ -1063,7 +1069,7 @@ export default function CheckoutPage() {
             </div>
           )}
 
-          {memberLinked === false && <SaveOrderToPassport key={orderId} orderId={orderId} onSaved={handleOrderSaved} />}
+          {memberLinked === false && <SaveOrderToPassport key={orderId} orderId={orderId} pickup={isPickupOrder} onSaved={handleOrderSaved} />}
           {memberLinked && <p role="status" className="text-center text-xs text-moon-muted">這筆訂單已存在你的護照。</p>}
 
           <p className="text-center text-xs text-moon-muted">
