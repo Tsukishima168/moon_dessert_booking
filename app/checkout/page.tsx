@@ -20,6 +20,7 @@ import {
   getDayBlock,
   parseBusinessDayRules,
   pickupSlotsFor,
+  weekdayOf,
   type BusinessDayRules,
 } from '@/src/lib/business-days';
 import { mergeLinePayStatus, parsePaymentConfig, type PaymentConfig } from '@/src/lib/payment-config';
@@ -98,6 +99,12 @@ function parseMinOrderAmount(raw: unknown): number {
   return typeof o.minimum_order_amount === 'number' ? o.minimum_order_amount : 0;
 }
 const WEEKDAY_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
+/** 2027-01-02 → 1月2日（週六） */
+const formatPickedDate = (dateKey: string) => {
+  const [, month, day] = dateKey.split('-').map(Number);
+  return `${month}月${day}日（週${WEEKDAY_ZH[weekdayOf(dateKey)]}）`;
+};
 // 後台把某天接單上限設為 0 ＝ 暫停預訂（滿單或特休）。
 function parseLockedDates(raw: unknown): string[] {
   const special = isRecord(raw) && isRecord(raw.special_dates) ? raw.special_dates : {};
@@ -151,7 +158,9 @@ export default function CheckoutPage() {
   const [dateValidation, setDateValidation] = useState<{ valid: boolean; reason: string } | null>(null);
   const [validatedDateKey, setValidatedDateKey] = useState<string | null>(null);
   const [isDateValidationPending, setIsDateValidationPending] = useState(false);
-  const [calendarDates, setCalendarDates] = useState<Array<{ date: string; label: string; dayName: string; disabled: boolean; reason: string }>>([]);
+  // 換日期後被清掉的時段；客人重選之前，在時段區說明原因
+  const [unavailableSlot, setUnavailableSlot] = useState('');
+  const [calendarDates, setCalendarDates] = useState<Array<{ date: string; dayName: string; disabled: boolean; reason: string }>>([]);
   const validationRequestRef = useRef(0);
   const hasMountedPromoRef = useRef(false);
 
@@ -466,6 +475,7 @@ export default function CheckoutPage() {
   // 自取與宅配的時段選項不同，切換取貨方式時清掉已選時段，避免帶著另一種方式的時段送單
   useEffect(() => {
     setValue('pickup_time', '');
+    setUnavailableSlot('');
   }, [deliveryMethod, setValue]);
   const pickupAvailable = deliveryConfig?.pickup_available ?? true;
   const pickupOnlyCartItems = items.filter((item) => pickupOnlyMenuIds.has(getMenuItemIdFromCartItemId(item.id)));
@@ -513,7 +523,6 @@ export default function CheckoutPage() {
     const minDays = Math.max(0, Number(reservationRules?.min_advance_days ?? 3));
     const fallbackMaxDays = minDays + 29;
     const maxDays = Math.max(minDays, Number(reservationRules?.max_advance_days ?? fallbackMaxDays));
-    const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
     const dates: typeof calendarDates = [];
     for (let i = minDays; i <= maxDays; i++) {
       const d = new Date();
@@ -523,8 +532,7 @@ export default function CheckoutPage() {
       const block = getDayBlock(dateStr, deliveryMethod, dayRules);
       const reason = block ? DAY_BLOCK_LABEL[block] : lockedDates.includes(dateStr) ? '暫停預訂' : '';
       const disabled = reason !== '';
-      const [, mm, dd] = dateStr.split('-');
-      dates.push({ date: dateStr, label: `${mm}/${dd}`, dayName: dayNames[day], disabled, reason });
+      dates.push({ date: dateStr, dayName: WEEKDAY_ZH[day], disabled, reason });
     }
     setCalendarDates(dates);
     const currentDate = watchedPickupDateRef.current;
@@ -536,9 +544,11 @@ export default function CheckoutPage() {
     }
   }, [reservationRules, deliveryMethod, dayRules, lockedDates, setValue]);
 
-  // 換到沒有該時段的日期（例：週六選 12:00–13:00 後改平日）→ 清掉時段請客人重選
+  // 換到沒有該時段的日期（例：週六選 12:00–13:00 後改平日）→ 清掉時段，並在時段區說明原因
   useEffect(() => {
     if (deliveryMethod === 'pickup' && watchedPickupTime && !pickupSlotsFor(watchedPickupDate).includes(watchedPickupTime)) {
+      // 剛從宅配切回自取時，這裡拿到的還是宅配時段（「上午」），清掉就好，不用說明
+      setUnavailableSlot(/^\d/.test(watchedPickupTime) ? watchedPickupTime : '');
       setValue('pickup_time', '');
     }
   }, [deliveryMethod, watchedPickupDate, watchedPickupTime, setValue]);
@@ -1362,13 +1372,23 @@ export default function CheckoutPage() {
                 {/* 隱藏 input 用於 react-hook-form 驗證 */}
                 <input type="hidden" {...register('pickup_date', { required: '請選擇日期' })} />
 
-                <div className="grid grid-cols-5 gap-1.5">
-                  {calendarDates.map(({ date, label, dayName, disabled, reason }) => (
+                {/* 週日到週六固定七欄；第一天依星期對齊，同一個星期幾永遠在同一欄。
+                    全站按鈕最小寬 44px 在小手機會讓七欄重疊，所以格子寬度跟著欄走、高度維持 56px。 */}
+                <div className="grid grid-cols-7 gap-1 text-center text-xs text-moon-muted" aria-hidden="true">
+                  {WEEKDAY_ZH.map((name) => <span key={name}>{name}</span>)}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {calendarDates.map(({ date, dayName, disabled, reason }, index) => {
+                    const [, month, day] = date.split('-').map(Number);
+                    return (
                     <button
                       key={date}
                       type="button"
                       disabled={disabled}
                       title={disabled ? reason : date}
+                      aria-label={`${month}月${day}日 週${dayName} ${reason}`.trim()}
+                      aria-pressed={watchedPickupDate === date}
+                      style={index === 0 ? { gridColumnStart: weekdayOf(date) + 1 } : undefined}
                       onClick={() => {
                         if (watchedPickupDate === date) {
                           void validateSelectedDate(date, deliveryMethod);
@@ -1379,7 +1399,7 @@ export default function CheckoutPage() {
                         setIsDateValidationPending(true);
                         setValue('pickup_date', date, { shouldDirty: true, shouldValidate: true });
                       }}
-                      className={`flex flex-col items-center py-2 px-1 border text-center transition-all text-xs
+                      className={`flex min-h-14! min-w-0! flex-col items-center justify-center py-1 border text-center transition-all text-xs
                         ${watchedPickupDate === date
                           ? 'border-moon-accent bg-moon-accent/20 text-moon-accent'
                           : disabled
@@ -1387,26 +1407,38 @@ export default function CheckoutPage() {
                             : 'border-moon-border text-moon-text hover:border-moon-accent hover:text-moon-accent'
                         }`}
                     >
-                      <span className={disabled ? 'text-xs' : 'text-xs opacity-80'}>{dayName}</span>
-                      <span className={disabled ? 'font-light line-through' : 'font-light'}>{label}</span>
+                      {(index === 0 || day === 1) && <span className="text-xs">{`${month}月`}</span>}
+                      <span className={disabled ? 'text-sm font-light line-through' : 'text-base font-medium'}>{day}</span>
                       {disabled && <span className="text-xs">{reason}</span>}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
 
-                {watchedPickupDate && <p className="text-xs text-moon-accent">已選：{watchedPickupDate}</p>}
+                {watchedPickupDate && <p className="text-xs text-moon-accent">已選：{formatPickedDate(watchedPickupDate)}</p>}
                 {errors.pickup_date && <p className="text-xs shop-status-error">{errors.pickup_date.message}</p>}
                 {dateValidation && !dateValidation.valid && <p className="text-xs shop-status-error">{dateValidation.reason}</p>}
 
                 <div>
                     <label className="text-xs text-moon-muted block mb-1">{deliveryMethod === 'pickup' ? '取貨時段' : '到貨時段'} <span className="text-moon-accent">*</span></label>
+                    {/* 每天開放的自取時段不同，所以先選日期；宅配的上午／下午跟日期無關 */}
+                    {unavailableSlot && watchedPickupDate && !pickupSlotsFor(watchedPickupDate).includes(unavailableSlot) && (
+                      <p role="status" className="text-xs shop-status-error mb-2">這天沒有 {unavailableSlot}，請重新選一個時段。</p>
+                    )}
+                    {deliveryMethod === 'pickup' && !watchedPickupDate ? (
+                      <p className="text-xs text-moon-muted">先選上面的日期，再選時段。</p>
+                    ) : (
                     <div className={`grid gap-2 ${deliveryMethod === 'pickup' ? 'grid-cols-3' : 'grid-cols-2'}`}>
                       {(deliveryMethod === 'pickup' ? pickupSlotsFor(watchedPickupDate) : DELIVERY_TIME_SLOTS).map(slot => (
                         <button
                           key={slot}
                           type="button"
-                          onClick={() => setValue('pickup_time', slot)}
-                          className={`border py-2 text-xs transition-all ${watchedPickupTime === slot
+                          aria-pressed={watchedPickupTime === slot}
+                          onClick={() => {
+                            setUnavailableSlot('');
+                            setValue('pickup_time', slot, { shouldDirty: true, shouldValidate: true });
+                          }}
+                          className={`min-h-11 border py-2 text-xs transition-all ${watchedPickupTime === slot
                             ? 'border-moon-accent bg-moon-accent/20 text-moon-accent'
                             : 'border-moon-border text-moon-muted hover:border-moon-accent'
                             }`}
@@ -1415,6 +1447,7 @@ export default function CheckoutPage() {
                         </button>
                       ))}
                     </div>
+                    )}
                     {deliveryMethod === 'delivery' && (
                       <p className="text-xs text-moon-muted mt-2">※ 無法指定確切到貨時間，實際以貨運司機配送為主。</p>
                     )}
