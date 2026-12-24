@@ -24,13 +24,6 @@ const TEXT_LIMITS = [
 // POST /api/order - 建立新訂單
 export async function POST(request: NextRequest) {
   if (!isSameOriginMutation(request)) return NextResponse.json({ success: false, message: '請從本站重新操作。' }, { status: 403 })
-  const rateCheck = await checkOrderCreateRateLimit(request)
-  if (!rateCheck.allowed) {
-    return NextResponse.json(
-      { success: false, message: '送出次數太頻繁，請稍候一分鐘再試。' },
-      { status: 429, headers: { 'Retry-After': String(rateCheck.retryAfterSec ?? 60) } }
-    )
-  }
   let orderCreated = false
   try {
     const body = await request.json()
@@ -103,6 +96,15 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
+    }
+
+    // 靜態欄位格式過關後再計每分鐘限流，避免客人單純漏填表單也扣掉額度；任何合法請求進 DB 前一律受限。
+    const rateCheck = await checkOrderCreateRateLimit(request)
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { success: false, message: '送出次數太頻繁，請稍候一分鐘再試。' },
+        { status: 429, headers: { 'Retry-After': String(rateCheck.retryAfterSec ?? 60) } }
+      )
     }
 
     // 取得登入用戶（允許未登入）

@@ -300,24 +300,32 @@ export default function MenuAdminPage() {
 
     const toggleActive = async (id: string, current: boolean) => {
         try {
-            await fetch(`/api/admin/menu/${id}`, {
+            const res = await fetch(`/api/admin/menu/${id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ is_active: !current }),
             });
+            if (!res.ok) {
+                const payload = await res.json().catch(() => null);
+                throw new Error(payload?.message || payload?.error || `更新失敗 (${res.status})`);
+            }
             setItems(items.map((i) => (i.id === id ? { ...i, is_active: !current } : i)));
-        } catch {
-            alert('更新失敗');
+        } catch (err) {
+            alert(err instanceof Error ? err.message : '更新失敗，請重新登入後再試');
         }
     };
 
     const deleteItem = async (id: string) => {
         if (!confirm('確定刪除此品項？')) return;
         try {
-            await fetch(`/api/admin/menu/${id}`, { method: 'DELETE' });
+            const res = await fetch(`/api/admin/menu/${id}`, { method: 'DELETE' });
+            if (!res.ok) {
+                const payload = await res.json().catch(() => null);
+                throw new Error(payload?.message || payload?.error || `刪除失敗 (${res.status})`);
+            }
             setItems(items.filter((i) => i.id !== id));
-        } catch {
-            alert('刪除失敗');
+        } catch (err) {
+            alert(err instanceof Error ? err.message : '刪除失敗，請重新登入後再試');
         }
     };
 

@@ -155,12 +155,33 @@ await withEnv({ SUPABASE_SERVICE_ROLE_KEY: 'test-only-hmac-key', NEXT_PUBLIC_SUP
   const req = new Request('https://shop.kiwimu.com/api/order', {
     method: 'POST',
     headers: { origin: 'https://shop.kiwimu.com', 'content-type': 'application/json' },
-    body: JSON.stringify({}),
+    body: JSON.stringify({
+      customer_name: '測試客人',
+      phone: '0912345678',
+      pickup_time: '2027-01-02 13:00-14:00',
+      items: [{ id: 'cake-1', name: '原味千層', quantity: 1, price: 180 }],
+      total_price: 180,
+    }),
   })
   const res = await route.POST(req)
   assert.equal(res.status, 429)
   assert.equal(res.headers['Retry-After'], '60')
   assert.equal(createCalled, 0, '超限時不得進到建單流程')
+
+  // 缺必填欄位的 400 驗證不應消耗限流（應在限流前直接回 400）
+  const badReq = new Request('https://shop.kiwimu.com/api/order', {
+    method: 'POST',
+    headers: { origin: 'https://shop.kiwimu.com', 'content-type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+  const badRes = await route.POST(badReq)
+  assert.equal(badRes.status, 400)
+}
+
+// 6. GA4 page_location 必須剔除 48 小時訂單存取憑證參數 t
+{
+  const gaHosts = readFileSync(path.join(root, 'lib/ga-hosts.ts'), 'utf8')
+  assert.match(gaHosts, /'token',\s*'t',\s*'code'/, 'PAGE_LOCATION_DROP_PARAMS 必須包含訂單憑證參數 t')
 }
 
 // 6. migration 檔案存在且權限收回

@@ -44,11 +44,14 @@ BEGIN
     WHERE shop_order_rate_limits.request_count < v_limit
   RETURNING request_count INTO v_count;
 
-  -- 順手清理超過 1 小時的過期計數鍵，避免表無限制長大
-  DELETE FROM public.shop_order_rate_limits
-  WHERE created_at < now() - interval '1 hour';
+  -- 僅在放行時順手清理超過 1 小時的過期計數鍵，避免超限攻擊放大寫入競爭
+  IF v_count IS NOT NULL THEN
+    DELETE FROM public.shop_order_rate_limits
+    WHERE created_at < now() - interval '1 hour';
+    RETURN true;
+  END IF;
 
-  RETURN v_count IS NOT NULL;
+  RETURN false;
 END;
 $$;
 
