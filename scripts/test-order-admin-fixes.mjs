@@ -544,6 +544,23 @@ await test('淺色底的次要文字對比至少 4.5；深色模式色值不變'
   }
   assert.match(css, /--moon-black: 31 47 31;\n[^}]*?--moon-muted: 215 221 208;[^}]*?--muted-foreground: 215 221 208;/);
 });
+await test('前台預設淺色；只有客人自己切換過的深色才記住，舊的自動寫入值不沿用', () => {
+  const [layout, toggle] = ['app/layout.tsx', 'components/ThemeToggle.tsx'].map(file => readFileSync(resolve(root, file), 'utf8'));
+  assert.match(layout, /<html lang="zh-TW" data-theme="light"/);
+  const script = layout.match(/__html: `\s*(\(function\(\) \{\s*try \{\s*var theme[\s\S]*?\}\)\(\);)/)[1];
+  const themeFor = storage => {
+    const root = { dataset: {}, style: {} };
+    new Function('localStorage', 'document', script)(storage, { documentElement: root });
+    return [root.dataset.theme, root.style.colorScheme];
+  };
+  const stored = values => ({ getItem: key => values[key] ?? null });
+  assert.deepEqual(themeFor(stored({})), ['light', 'light']);
+  assert.deepEqual(themeFor(stored({ 'moonmoon-theme': 'dark' })), ['light', 'light']);
+  assert.deepEqual(themeFor(stored({ 'moonmoon-theme-choice': 'dark' })), ['dark', 'dark']);
+  assert.deepEqual(themeFor({ getItem() { throw new Error('blocked'); } }), ['light', 'light']);
+  assert.match(toggle, /const STORAGE_KEY = 'moonmoon-theme-choice';/);
+  assert.equal(toggle.match(/localStorage\.setItem/g).length, 1, '只有按下切換才寫入');
+});
 await test('過季節日款停售後不列出；一般商品停售、節日款開賣時照常列出', () => {
   const { isPastSeasonItem } = load('lib/orderable.ts');
   assert.equal(isPastSeasonItem({ name: '母親節限定｜北海道十勝戚風千層', is_available: false }), true);

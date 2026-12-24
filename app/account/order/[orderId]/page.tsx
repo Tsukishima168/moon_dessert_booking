@@ -324,7 +324,7 @@ export default function OrderDetailPage() {
                     優惠碼: <span className="font-semibold">{order.promo_code}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-green-600 font-semibold">
+                <div className="flex justify-between shop-status-success font-semibold">
                   <span>優惠折扣</span>
                   <span>-{formatPrice(order.discount_amount)}</span>
                 </div>

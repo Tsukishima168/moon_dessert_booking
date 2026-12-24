@@ -1335,13 +1335,13 @@ export default function CheckoutPage() {
               <div className="space-y-4">
                 <h3 className="text-sm font-light text-moon-accent border-b border-moon-border pb-2">取貨方式</h3>
                 <div className="grid grid-cols-2 gap-4">
-                  <label className={`border p-4 text-center transition-all ${!pickupAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'pickup' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
+                  <label className={`border p-4 text-center transition-all ${!pickupAvailable ? 'cursor-not-allowed border-dashed border-moon-border text-moon-muted opacity-90' : watchedDeliveryMethod === 'pickup' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="pickup" {...register('delivery_method')} disabled={!pickupAvailable} className="sr-only" />
                     <Store className="mx-auto mb-2 h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
                     <div className="text-xs">門市自取</div>
                     {!pickupAvailable && <div className="mt-1 text-xs text-moon-muted">暫停開放</div>}
                   </label>
-                  <label className={`border p-4 text-center transition-all ${!deliveryAvailable ? 'cursor-not-allowed border-moon-border/30 text-moon-muted/40 opacity-50' : watchedDeliveryMethod === 'delivery' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
+                  <label className={`border p-4 text-center transition-all ${!deliveryAvailable ? 'cursor-not-allowed border-dashed border-moon-border text-moon-muted opacity-90' : watchedDeliveryMethod === 'delivery' ? 'cursor-pointer border-moon-accent bg-moon-accent/10' : 'cursor-pointer border-moon-border'}`}>
                     <input type="radio" value="delivery" {...register('delivery_method')} disabled={!deliveryAvailable} className="sr-only" />
                     <Truck className="mx-auto mb-2 h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
                     <div className="text-xs">{deliveryConfig ? `宅配 (+${formatPrice(deliveryConfig.delivery_fee)})` : '宅配'}</div>

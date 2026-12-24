@@ -264,7 +264,7 @@ export default function HomePageClient({
 
       <section id="menu-section" className="shop-container shop-menu">
         <div className="shop-menu-heading">
-          <div><p className="shop-eyebrow">DESSERT SELECTION</p><h2>慢慢選一份喜歡的。</h2><p>品項、規格與價格，以各款甜點頁面為準。</p></div>
+          <div><p className="shop-eyebrow">DESSERT SELECTION</p><h2>慢慢選一份喜歡的。</h2><p>選好了，直接下單。品項、規格與價格，以各款甜點頁面為準。</p></div>
           <div className="shop-search">
             <label htmlFor="dessert-search" className="sr-only">搜尋甜點</label>
             <Search size={18} aria-hidden="true" />
