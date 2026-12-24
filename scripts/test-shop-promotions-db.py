@@ -90,8 +90,8 @@ with tempfile.TemporaryDirectory(prefix='shop-promo-pg-') as directory:
         check('40 concurrent attempts respect 30-per-minute bucket', rate_calls.count('t') == 30)
         check('rate ledger stays private', sql('SET ROLE anon; SELECT * FROM public.shop_banner_rate_limits',False))
         check('banner title/button/details persist', sql("UPDATE banners SET link_text='選購甜點',details='活動規則',promo_code='MEMBER' WHERE title='offline fixture'; SELECT link_text||','||details||','||promo_code FROM banners WHERE title='offline fixture'") == '選購甜點,活動規則,MEMBER')
-        # ── 取消退回、恢復算回（20261225015000）──
-        migration = args + ['-f', str(repo/'supabase/migrations'/'20261225015000_promo_usage_follows_order_status.sql')]
+        # ── 取消退回、恢復算回（20261224174807）──
+        migration = args + ['-f', str(repo/'supabase/migrations'/'20261224174807_promo_usage_follows_order_status.sql')]
         used = lambda code: sql(f"SELECT used_count FROM promo_codes WHERE code='{code}'")
         def place(code, n, who='NULL'):
             saved = reserve(code, n, who)

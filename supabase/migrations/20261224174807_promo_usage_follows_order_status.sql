@@ -1,4 +1,4 @@
--- 尚未執行，需核准後才套用。
+-- 2026-12-25 已套用正式庫。
 -- 限次優惠碼：訂單取消時退回使用次數，取消後又恢復時重新算回。
 -- 以 shop_promo_usages.state 為準，只有狀態真的改變才增減 used_count，重複取消不會重複退回。
 -- 復原＝DROP TRIGGER sync_shop_promo_usage_on_order_status ON public.orders，並還原 20261013230000 的 reserve_shop_promo_usage；
