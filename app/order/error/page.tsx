@@ -42,13 +42,13 @@ function ErrorContent() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Link
             href="/checkout"
-            className="flex items-center justify-center border border-moon-border text-moon-text py-3 text-xs tracking-widest hover:border-moon-accent hover:text-moon-accent transition-colors"
+            className="flex min-h-11 items-center justify-center border border-moon-border text-moon-text py-3 text-xs tracking-widest hover:border-moon-accent hover:text-moon-accent transition-colors"
           >
             返回結帳頁
           </Link>
           <a
             href="https://line.me/R/ti/p/%40kiwimu"
-            className="flex items-center justify-center text-center text-xs text-[#00B900] border border-[#00B900]/30 py-3 hover:bg-[#00B900]/10 transition-colors"
+            className="flex items-center justify-center min-h-11 text-center text-xs tracking-widest text-moon-text border border-moon-border py-3 hover:border-moon-accent hover:text-moon-accent transition-colors"
           >
             聯繫月島甜點
           </a>
@@ -60,7 +60,8 @@ function ErrorContent() {
 
 export default function OrderErrorPage() {
   return (
-    <Suspense>
+    // 網址參數在瀏覽器才讀得到；先佔住一整個畫面高，頁尾才不會載入後往下跳
+    <Suspense fallback={<div className="min-h-screen bg-moon-black" />}>
       <ErrorContent />
     </Suspense>
   );

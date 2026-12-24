@@ -544,6 +544,26 @@ await test('淺色底的次要文字對比至少 4.5；深色模式色值不變'
   }
   assert.match(css, /--moon-black: 31 47 31;\n[^}]*?--moon-muted: 215 221 208;[^}]*?--muted-foreground: 215 221 208;/);
 });
+await test('過季節日款停售後不列出；一般商品停售、節日款開賣時照常列出', () => {
+  const { isPastSeasonItem } = load('lib/orderable.ts');
+  assert.equal(isPastSeasonItem({ name: '母親節限定｜北海道十勝戚風千層', is_available: false }), true);
+  assert.equal(isPastSeasonItem({ name: '母親節限定｜北海道十勝戚風千層', is_available: true }), false);
+  assert.equal(isPastSeasonItem({ name: '格雷伯爵奶蓋｜千層蛋糕', is_available: false }), false);
+  assert.equal(isPastSeasonItem({ name: '草莓季限定｜草莓戚風', is_available: false }), false, '當季款暫時停售要照常顯示已售完');
+  assert.equal(isPastSeasonItem({ name: '經典｜限定提拉米蘇', is_available: false }), false);
+  assert.match(source('components/HomePageClient.tsx'), /const listedMenuItems = menuItems\.filter\(item => !isPastSeasonItem\(item\)\);/);
+});
+await test('版面細節：關著的購物車沒有陰影；結帳步驟手機也有字；付款狀態頁先佔住高度', () => {
+  assert.match(source('components/CartSidebar.tsx'), /isOpen \? 'translate-x-0 shadow-2xl' : 'translate-x-full'/);
+  const checkout = source('app/checkout/page.tsx');
+  for (const step of ['選商品', '填資料', '確認訂單']) assert.doesNotMatch(checkout, new RegExp(`hidden sm:inline">${step}<`));
+  assert.doesNotMatch(checkout, /🏪|🚚/);
+  for (const page of ['cancel', 'error']) {
+    const code = source(`app/order/${page}/page.tsx`);
+    assert.match(code, /<Suspense fallback=\{<div className="min-h-screen/);
+    assert.doesNotMatch(code, /#00B900/);
+  }
+});
 await test('客人端金額統一為 NT$1,990；追蹤送出的數值不變', async () => {
   const events = [];
   const item = { id: 'cake', name: '蛋糕', price: 1990, quantity: 1, variant_name: '九吋' };

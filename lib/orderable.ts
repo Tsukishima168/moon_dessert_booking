@@ -33,3 +33,12 @@ const STORE_ONLY_CATEGORY = /drink|飲品|飲料/i;
 export function isStoreOnlyCategory(category: unknown): boolean {
   return typeof category === 'string' && STORE_ONLY_CATEGORY.test(category);
 }
+
+/**
+ * 檔期已過的節日款：品名以「○○節限定｜」開頭，而且後台已停售（例：母親節限定）。
+ * 平常的商品（包含「草莓季限定」這類當季款）停售仍會列出「已售完」；過了的節日款列著只會讓人以為頁面沒更新。
+ * 明年在後台重新開賣就會自動回到列表。
+ */
+export function isPastSeasonItem(item: { name: string; is_available?: boolean | null }): boolean {
+  return item.is_available === false && /^[^｜|]{1,9}節限定\s*[｜|]/.test(item.name);
+}

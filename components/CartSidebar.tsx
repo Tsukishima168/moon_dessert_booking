@@ -150,7 +150,7 @@ export default function CartSidebar() {
         />
       )}
 
-      {/* 側邊欄 */}
+      {/* 側邊欄。陰影只在開啟時有：關著時抽屜貼在畫面右緣外，陰影會漏進每一頁 */}
       <div
         ref={drawerRef}
         id="shop-cart-sidebar"
@@ -160,9 +160,9 @@ export default function CartSidebar() {
         aria-label="購物車"
         tabIndex={-1}
         className={`
-          shop-cart-drawer fixed top-0 right-0 flex h-full flex-col w-full sm:max-w-md bg-moon-black border-l border-moon-border shadow-2xl z-50
+          shop-cart-drawer fixed top-0 right-0 flex h-full flex-col w-full sm:max-w-md bg-moon-black border-l border-moon-border z-50
           transform transition-transform duration-500 ease-out
-          ${isOpen ? 'translate-x-0' : 'translate-x-full'}
+          ${isOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full'}
         `}
       >
         {/* 標題列 */}
