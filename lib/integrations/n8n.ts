@@ -33,6 +33,15 @@ const MAX_RETRIES = 3;
 const RETRY_DELAYS_MS = [1000, 3000, 9000]; // 指數退避
 const REQUEST_TIMEOUT_MS = 10_000; // 10 秒超時
 
+/**
+ * n8n 訂單同步的網址；沒有明確開啟時為 undefined。
+ * 2026-12-24：n8n 流程早已停用、網址一律回 404，卻仍把客人姓名電話送過去並留下錯誤紀錄。
+ * 之後要恢復：流程先上線，再把 N8N_ORDER_SYNC_ENABLED 設為 true。
+ */
+export function getN8nOrderWebhookUrl(): string | undefined {
+  return process.env.N8N_ORDER_SYNC_ENABLED === 'true' ? process.env.N8N_ORDER_WEBHOOK_URL : undefined;
+}
+
 function buildSignature(rawBody: string, secret: string) {
   return createHmac('sha256', secret).update(rawBody).digest('hex');
 }
@@ -82,10 +91,10 @@ export async function syncOrderEventToN8n(
   eventType: OrderSyncEventType,
   payload: OrderSyncPayload
 ): Promise<boolean> {
-  const webhookUrl = process.env.N8N_ORDER_WEBHOOK_URL;
+  const webhookUrl = getN8nOrderWebhookUrl();
   const webhookSecret = process.env.N8N_ORDER_WEBHOOK_SECRET || '';
 
-  // 未設定 URL 則靜默跳過（不算失敗）
+  // 未開啟則靜默跳過（不算失敗）
   if (!webhookUrl) return false;
 
   const body = JSON.stringify({

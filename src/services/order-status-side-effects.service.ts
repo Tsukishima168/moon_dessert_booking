@@ -3,7 +3,7 @@ import {
   type OrderStatusNotificationResult,
   type StatusNotificationChannel,
 } from '@/lib/notifications'
-import { syncOrderEventToN8n } from '@/lib/integrations/n8n'
+import { getN8nOrderWebhookUrl, syncOrderEventToN8n } from '@/lib/integrations/n8n'
 import type { OrderItem } from '@/lib/supabase'
 import { pickupTimeLabel } from '@/src/lib/order-scope'
 import { insertNotificationLog } from '@/src/repositories/notification-log.repository'
@@ -145,10 +145,10 @@ export async function runOrderStatusSideEffects(
               : 'n8n 同步已送出',
         }
       : {
-          state: process.env.N8N_ORDER_WEBHOOK_URL ? 'failed' : 'skipped',
-          message: process.env.N8N_ORDER_WEBHOOK_URL
+          state: getN8nOrderWebhookUrl() ? 'failed' : 'skipped',
+          message: getN8nOrderWebhookUrl()
             ? 'n8n webhook 未成功送達，請查看 runtime logs'
-            : 'n8n webhook 未設定，已略過',
+            : 'n8n 訂單同步未開啟，已略過',
         }
   }
 

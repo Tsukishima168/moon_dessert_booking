@@ -305,7 +305,7 @@ await test('n8n 失敗紀錄只留訂單編號與錯誤', async () => {
   const logs = [];
   const record = (...args) => logs.push(args.join(' '));
   const { syncOrderEventToN8n } = load('lib/integrations/n8n.ts', {}, {
-    env: { N8N_ORDER_WEBHOOK_URL: 'https://example.invalid' }, console: { log: record, warn: record, error: record },
+    env: { N8N_ORDER_WEBHOOK_URL: 'https://example.invalid', N8N_ORDER_SYNC_ENABLED: 'true' }, console: { log: record, warn: record, error: record },
     globals: { fetch: async () => new Response('', { status: 404 }), setTimeout, clearTimeout },
   });
   assert.equal(await syncOrderEventToN8n('order.created', { order_id: 'ORD-N8N', status: 'pending', customer_name: '王測試',
@@ -314,6 +314,17 @@ await test('n8n 失敗紀錄只留訂單編號與錯誤', async () => {
   assert.match(output, /ORD-N8N/);
   assert.match(output, /404/);
   assert.doesNotMatch(output, /王測試|0911222333|pii@/);
+});
+
+await test('n8n 沒有明確開啟時，不把訂單送出去也不留錯誤', async () => {
+  for (const env of [{}, { N8N_ORDER_WEBHOOK_URL: 'https://example.invalid' }, { N8N_ORDER_WEBHOOK_URL: 'https://example.invalid', N8N_ORDER_SYNC_ENABLED: 'false' }]) {
+    let calls = 0;
+    const { syncOrderEventToN8n } = load('lib/integrations/n8n.ts', {}, {
+      env, console: { log() { calls++; }, warn() { calls++; }, error() { calls++; } }, globals: { fetch: async () => { calls++; } },
+    });
+    assert.equal(await syncOrderEventToN8n('order.created', { order_id: 'X', items: [] }), false);
+    assert.equal(calls, 0);
+  }
 });
 
 await test('函式跑在新加坡，排程與標頭設定保留', () => {
