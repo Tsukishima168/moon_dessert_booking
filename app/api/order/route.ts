@@ -8,6 +8,7 @@ import {
 } from '@/src/services/order.service'
 import { setConsent } from '@/src/repositories/marketing.repository'
 import { generateOrderPaymentToken, orderPaymentCookieName, ORDER_PAYMENT_TOKEN_TTL_S } from '@/src/lib/order-payment-token'
+import { checkOrderCreateRateLimit } from '@/src/lib/order-rate-limit'
 import { isSameOriginMutation } from '@/src/lib/request-origin'
 
 // 伺服器端上限，數字比照 map 站 api/map-order.ts；結帳頁備註上限 300 字，正常訂單不會碰到。
@@ -23,6 +24,13 @@ const TEXT_LIMITS = [
 // POST /api/order - 建立新訂單
 export async function POST(request: NextRequest) {
   if (!isSameOriginMutation(request)) return NextResponse.json({ success: false, message: '請從本站重新操作。' }, { status: 403 })
+  const rateCheck = await checkOrderCreateRateLimit(request)
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { success: false, message: '送出次數太頻繁，請稍候一分鐘再試。' },
+      { status: 429, headers: { 'Retry-After': String(rateCheck.retryAfterSec ?? 60) } }
+    )
+  }
   let orderCreated = false
   try {
     const body = await request.json()
