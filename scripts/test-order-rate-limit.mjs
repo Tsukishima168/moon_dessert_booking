@@ -185,7 +185,7 @@ await withEnv({ SUPABASE_SERVICE_ROLE_KEY: 'test-only-hmac-key', NEXT_PUBLIC_SUP
 }
 
 // 6. migration 檔案存在且權限收回
-const migration = readFileSync(path.join(root, 'supabase/migrations/20261224200000_shop_order_rate_limit.sql'), 'utf8')
+const migration = readFileSync(path.join(root, 'supabase/migrations/20261224134028_shop_order_rate_limit.sql'), 'utf8')
 assert.ok(migration.includes('ENABLE ROW LEVEL SECURITY'))
 assert.ok(migration.includes('REVOKE ALL ON FUNCTION public.consume_shop_order_rate_limit'))
 assert.ok(migration.includes('GRANT EXECUTE ON FUNCTION public.consume_shop_order_rate_limit(text, integer) TO service_role'))
