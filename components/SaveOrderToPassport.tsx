@@ -48,7 +48,7 @@ export default function SaveOrderToPassport({ orderId, onSaved }: { orderId: str
 
   return (
     <div className="border border-moon-border/30 p-4 space-y-3">
-      <p className="text-sm leading-relaxed text-moon-text">把這筆訂單存進護照，之後登入就查得到。</p>
+      <p className="text-sm leading-relaxed text-moon-text">把這筆訂單存進護照，之後登入就查得到。取貨前存好，取貨完成後實付每滿 NT$100 累積 1 點。</p>
       <button type="button" onClick={() => void start()} disabled={busy}
         className="flex min-h-11 w-full items-center justify-center border border-moon-border text-sm text-moon-text transition-colors hover:border-moon-accent disabled:opacity-60">
         {busy ? '處理中…' : '登入並存進護照'}

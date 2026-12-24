@@ -24,6 +24,7 @@ begin
   -- 訪客訂單事後存進護照：只有空白變成有會員時登記；換人不算。
   if old.user_id is null and new.user_id is not null
      and new.checkout_site in ('shop','map') and new.delivery_method = 'pickup'
+     and new.created_at >= timestamptz '2026-12-24 09:00:00+08' -- 規則啟用前的舊單不補
      and old.status in ('pending','paid','ready') and new.status = old.status then
     insert into public.shop_pickup_points(order_id, member_id, paid_amount)
     values(new.id, new.user_id,
