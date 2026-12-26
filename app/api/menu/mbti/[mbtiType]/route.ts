@@ -12,9 +12,16 @@ const CORS_HEADERS = {
 // R3：站內跨站連結（同屬 *.kiwimu.com）不用 utm_*，改用單一
 // from=<來源站>_<位置> 參數，讀取端請先讀 from 再 fallback utm_source。
 // 這支 API 回傳的連結是掛在 kiwimu.com 測驗結果頁上的 CTA（不是 shop 自己的
-// 頁面），所以來源站要標 mbti，不是 shop；mbti=<TYPE> 是 map 用來顯示個人化
-// 推薦的既有業務參數，維持不動。
-const buildMenuCtaUrl = (mbtiType: string) => {
+// 頁面），所以來源站要標 mbti，不是 shop；mbti=<TYPE> 是商城首頁用來優先顯示
+// 對應靈魂甜點的既有業務參數。
+const buildShopCtaUrl = (mbtiType: string) => {
+  const url = new URL('https://shop.kiwimu.com/');
+  url.searchParams.set('from', 'mbti_result_dessert');
+  url.searchParams.set('mbti', mbtiType.toUpperCase());
+  return url.toString();
+};
+
+const buildMapMenuUrl = (mbtiType: string) => {
   const url = new URL('https://map.kiwimu.com/menu');
   url.searchParams.set('from', 'mbti_result_dessert');
   url.searchParams.set('mbti', mbtiType.toUpperCase());
@@ -53,7 +60,8 @@ export async function GET(
         data: {
           ...dessert,
           resolved: Boolean(dessert.menu_item_id),
-          cta_url: buildMenuCtaUrl(mbtiType),
+          cta_url: buildShopCtaUrl(mbtiType),
+          menu_url: buildMapMenuUrl(mbtiType),
         },
       },
       { headers: CORS_HEADERS }
