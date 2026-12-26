@@ -1,4 +1,4 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
     const baseUrl = 'https://shop.kiwimu.com';
@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
     return {
         rules: [
             {
-                userAgent: '*',
+                userAgent: ['*', 'OAI-SearchBot', 'ChatGPT-User'],
                 allow: [
                     '/',
                     '/about',
@@ -21,10 +21,20 @@ export default function robots(): MetadataRoute.Robots {
                 ],
                 disallow: [
                     '/api/',
+                    '/admin$',
+                    '/admin?',
                     '/admin/',
+                    '/auth$',
+                    '/auth?',
                     '/auth/',
+                    '/account$',
+                    '/account?',
                     '/account/',
+                    '/checkout$',
+                    '/checkout?',
                     '/checkout/',
+                    '/order$',
+                    '/order?',
                     '/order/',
                     // 只擋敏感參數。不要用 '/*?*'：會連追蹤連結（?from=）和商品圖 /_next/image?url= 一起擋掉。
                     '/*?*token=',
@@ -36,8 +46,11 @@ export default function robots(): MetadataRoute.Robots {
                     '/*?*orderId=',
                     '/*?*transactionId=',
                     '/*?*email=',
+                    '/*?t=',
+                    '/*?*&t=',
                 ],
             },
+            { userAgent: 'GPTBot', disallow: '/' },
         ],
         sitemap: `${baseUrl}/sitemap.xml`,
         host: baseUrl,
