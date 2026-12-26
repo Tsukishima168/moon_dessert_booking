@@ -45,7 +45,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
             <h1 className="text-xl text-moon-text">台南安南區・月島甜點預訂</h1>
             <p className="my-4 px-4 text-moon-muted">千層蛋糕、戚風、巴斯克與提拉米蘇，可預訂本原街門市自取。</p>
             <nav aria-label="訂購資訊" className="flex flex-wrap justify-center gap-5 text-moon-text underline">
-              <a href="https://map.kiwimu.com/menu">查看菜單</a>
+              <a href="https://map.kiwimu.com/menu">查看菜單 ↗</a>
               <a href="/location">門市交通</a>
               <a href="/faq">訂購常見問題</a>
             </nav>

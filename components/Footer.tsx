@@ -21,7 +21,7 @@ const SHOPPING_LINKS: FooterLink[] = [
 const BRAND_LINKS: FooterLink[] = [
   { label: '品牌故事', href: '/about' },
   { label: '門市資訊', href: '/location' },
-  { label: '探索月島展覽地圖', href: 'https://map.kiwimu.com', external: true },
+  { label: '探索月島展覽地圖 ↗', href: 'https://map.kiwimu.com', external: true },
 ];
 
 const LEGAL_LINKS: FooterLink[] = [
@@ -31,7 +31,7 @@ const LEGAL_LINKS: FooterLink[] = [
 
 const CONTACT_LINKS: FooterLink[] = [
   { label: '電話 06-247-5468', href: 'tel:062475468' },
-  { label: '聯繫月島甜點（LINE）', href: 'https://line.me/R/ti/p/%40kiwimu', external: true },
+  { label: '聯繫月島甜點（LINE） ↗', href: 'https://line.me/R/ti/p/%40kiwimu', external: true },
   { label: 'Kiwimu 人格實驗室 ↗', href: 'https://kiwimu.com', external: true },
 ];
 
