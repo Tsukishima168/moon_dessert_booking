@@ -66,7 +66,7 @@ export function statusSteps(current: string, target: string): string[] | null {
   if (current === 'pending' && target === 'paid') return ['paid']
   if (current === 'pending' && target === 'completed') return ['paid', 'completed']
   if (['paid', 'ready', 'preparing'].includes(current) && target === 'completed') return ['completed']
-  if (current === 'pending' && target === 'cancelled') return ['cancelled']
+  if (['pending', 'paid', 'ready', 'preparing'].includes(current) && target === 'cancelled') return ['cancelled']
   return null
 }
 
@@ -169,7 +169,8 @@ export function planSheetSync(backend: SyncOrder[], source: string[][], links: S
       continue
     }
     const steps = statusSteps(order.status, target)
-    if (!steps || (order.status === 'completed' && newTime)) {
+    if (!steps || (order.status === 'completed' && newTime) ||
+        (target === 'cancelled' && ['paid', 'ready', 'preparing'].includes(order.status) && !stable)) {
       addIssue(group.rows, 'REVIEW_STATUS_CHANGE', orderId, date)
       continue
     }
