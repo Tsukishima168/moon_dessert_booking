@@ -64,7 +64,7 @@ for (const input of [{...snapshot,sheetId:'wrong'},{...snapshot,capturedAt:Date.
 }
 
 // Exercise the real service with a fake persistence boundary. Verify forward writes and retry.
-const fakeOrder = web()
+const fakeOrder = web({ id:'fake-member-order',user_id:'fake-member',created_at:'2026-12-27T00:00:00+00:00' })
 let updates = [], linkWrites = [], capacityWrites = [], runs = 0, reportLog
 const links = []
 let activeLease = false
@@ -79,6 +79,7 @@ const query = (table) => {
     async range() { return {data:table==='orders'?[{...fakeOrder}]:links,error:null} },
     async insert(value) { links.push(...value); linkWrites.push(...value); return {error:null} },
     async maybeSingle() {
+      if (table==='shop_pickup_points') return {data:{granted_points:13,granted_at:'2026-12-27T02:00:00Z',needs_review:false},error:null}
       assert.equal(table,'shop_order_sheet_sync_state'); assert.equal(action,'update')
       if (payload.lease_token) { if (activeLease || stamp <= lastCapture) return {data:null,error:null}; activeLease=true; lastCapture=stamp; runs++; return {data:{id:1},error:null} }
       activeLease=false; reportLog=payload.last_report; return {data:{id:1},error:null}
@@ -110,6 +111,7 @@ failNextComplete=true
 report=await service.runOrderSheetSync(sheet,'2026-12-27',true); assert.deepEqual(updates.map(x=>x.status),['paid']); assert.ok(updates[0].payment_date); assert.ok(report.issues.some(x=>x.code==='ORDER_UPDATE_RETRY')); assert.ok(!activeLease)
 await assert.rejects(()=>service.runOrderSheetSync(sheet,'2026-12-27',true), /SNAPSHOT_BUSY_OR_STALE/)
 report=await service.runOrderSheetSync({...sheet,capturedAt:sheet.capturedAt+1},'2026-12-27',true); assert.deepEqual(updates.map(x=>x.status),['paid','completed']); assert.equal(links.length,1); assert.equal(report.changed.length,1); assert.equal(reportLog.mode,'live')
+assert.equal(report.changed[0].pointsGranted,13)
 assert.equal(capacityWrites.length,1); assert.equal(capacityWrites[0].offline_orders[future],1)
 await service.runOrderSheetSync({...sheet,capturedAt:sheet.capturedAt+2},'2026-12-27',true); assert.equal(updates.length,2); assert.equal(links.length,1)
 assert.equal(capacityWrites.length,1)

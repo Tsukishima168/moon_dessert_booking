@@ -13,7 +13,7 @@ export interface SyncReport {
   mode: 'preview' | 'live'
   capturedAt: number
   matched: number
-  changed: Array<{ orderId: string; rows: number[]; from: string; to: string; pickupTime?: string }>
+  changed: Array<{ orderId: string; rows: number[]; from: string; to: string; pickupTime?: string; pointsGranted?: number }>
   capacity: Array<{ date: string; previous: number; desired: number }>
   issues: SyncIssue[]
   linkedRows: number
@@ -151,7 +151,16 @@ export async function runOrderSheetSync(snapshot: SheetSnapshot, cutoff: string,
             report.issues.push({ rows: action.rows, orderId: action.orderId, code: 'NOTIFICATION_REVIEW' })
           }
         }
-        if (hasChanges) report.changed.push({ orderId: action.orderId, rows: action.rows, from: initial.status, to: order.status, pickupTime: action.pickupTime })
+        let pointsGranted: number | undefined
+        if (order.status === 'completed' && order.delivery_method === 'pickup' && order.user_id) {
+          const { data: grant, error } = await createAdminClient().from('shop_pickup_points')
+            .select('granted_points,granted_at,needs_review').eq('order_id', order.id).maybeSingle()
+          if (error || grant?.needs_review || (grant && !grant.granted_at) ||
+              (!grant && initial.status !== 'completed' && Date.parse(order.created_at) >= Date.parse('2026-12-24T01:00:00Z'))) {
+            report.issues.push({ rows: action.rows, orderId: action.orderId, code: 'POINTS_REVIEW' })
+          } else if (grant?.granted_at && initial.status !== 'completed') pointsGranted = grant.granted_points
+        }
+        if (hasChanges) report.changed.push({ orderId: action.orderId, rows: action.rows, from: initial.status, to: order.status, pickupTime: action.pickupTime, ...(pointsGranted !== undefined && { pointsGranted }) })
       } catch (error) {
         const knownCodes = ['ORDER_VERSION_CONFLICT', 'PICKUP_CAPACITY_CONFLICT', 'LINK_CONFLICT']
         const code = error instanceof Error && knownCodes.includes(error.message) ? error.message : 'ORDER_UPDATE_RETRY'

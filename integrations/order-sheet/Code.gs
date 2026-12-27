@@ -22,6 +22,7 @@ const MOONMOON_SYNC_ISSUES = {
   ORDER_VERSION_CONFLICT: '網站單同時被更新，下次同步重試',
   ORDER_UPDATE_RETRY: '更新未完成，下次同步重試',
   NOTIFICATION_REVIEW: '訂單已同步，通知結果需核對',
+  POINTS_REVIEW: '訂單已完成，會員給點紀錄需核對',
   LINK_CONFLICT: 'UUID 已對應其他網站單，請核對',
 };
 
@@ -89,7 +90,7 @@ function moonmoonSyncSnapshot_(dryRun) {
       ['對應網站單', report.matched, '新增連結列', report.linkedRows],
       ['變更／預計變更', report.changed.length, '例外', report.issues.length],
       ['類型', '網站 ORD／日期', '訂單表列', '結果'],
-      ...report.changed.map(item => ['網站單', item.orderId, item.rows.join(','), item.from + ' → ' + item.to + (item.pickupTime ? ' / ' + item.pickupTime : '')]),
+      ...report.changed.map(item => ['網站單', item.orderId, item.rows.join(','), item.from + ' → ' + item.to + (item.pickupTime ? ' / ' + item.pickupTime : '') + (typeof item.pointsGranted === 'number' ? ' / 已給 ' + item.pointsGranted + ' 點' : '')]),
       ...report.capacity.map(item => ['站外名額', item.date, '', String(item.previous) + ' → ' + String(item.desired)]),
       ...report.issues.map(item => ['待核對', item.orderId || item.date || '', item.rows.join(','), MOONMOON_SYNC_ISSUES[item.code] || item.code]),
     ];
