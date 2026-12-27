@@ -93,7 +93,7 @@ const service = load('src/services/order-sheet-sync.service.ts', {
   '@/lib/supabase-admin':{createAdminClient:()=>({from:query,rpc:async(name,args)=>{assert.equal(name,'apply_shop_sheet_offline_capacity');capacityWrites.push(args.p_value);Object.assign(realCapacity,plain(args.p_value));return {data:true,error:null}}})},
   '@/src/repositories/order.repository':{findAdminOrderById:async()=>({...fakeOrder})},
   '@/src/repositories/settings.repository':{
-    fetchBusinessSettings:async()=>({}), fetchSettingVersion:async()=>({setting_value:realCapacity,updated_at:'v'}),
+    fetchBusinessSettings:async()=>({business_hours:{closed_days:[]}}), fetchSettingVersion:async()=>({setting_value:realCapacity,updated_at:'v'}),
   },
   './order-capacity-warning.service':{getCapacityWarning:async()=>null},
   './order-status-transition.service':{updateAdminOrderWithStatusEffects:async(_prev,payload)=>{
