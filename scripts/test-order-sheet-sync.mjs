@@ -53,6 +53,8 @@ plan = run([web()],[row({note:orderId}),row({note:orderId,date:'2027/1/6',uuid:'
 plan = run([], [row({phone:'0900000001',uuid:'a'}),row({phone:'0900000001',uuid:'b',item:'焦糖烤布丁',price:'120'}),row({phone:'0900000002',uuid:'c'}),row({phone:'0900000003',uuid:'d',status:'取消'}),row({phone:'09',source:'PEN',uuid:'e',status:'取貨月結'})]); assert.deepEqual(plan.offline,{'2027-01-05':2})
 plan = run([], [row({phone:'0900000001',uuid:'a',time:'宅配'}),row({phone:'09',uuid:'b'})]); assert.deepEqual(plan.offline,{}); assert.ok(plan.blockedDates.includes('2027-01-05'))
 plan = run([web({pickup_time:'2027-01-06 13:00',final_price:1500})],[row()]); assert.deepEqual(plan.offline,{}); assert.equal(plan.issues[0].code,'POSSIBLE_WEBSITE_ORDER')
+plan = run([web({pickup_time:'2026-12-01 13:00',status:'completed'})],[row()]); assert.deepEqual(plan.offline,{'2027-01-05':1})
+plan = run([web({pickup_time:'2027-01-03 13:00',status:'completed'})],[row()]); assert.deepEqual(plan.offline,{'2027-01-05':1})
 plan = run([web()],[row({phone:'+886900000123'})]); assert.equal(plan.orders.length,1)
 
 const snapshot = { capturedAt: Date.now(), sheetId: 'sheet', rows:[SYNC_HEADER,row()], dryRun:false }

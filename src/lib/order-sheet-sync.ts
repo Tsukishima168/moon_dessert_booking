@@ -141,7 +141,8 @@ export function planSheetSync(backend: SyncOrder[], source: string[][], links: S
     }
   }
   for (const i of rejected) values[i] = Array(19).fill('')
-  const result = reconcileOrders(backend, values, from, today)
+  const relevantBackend = backend.filter(order => day(order.pickup_time) >= from || knownGroups.has(order.order_id.toUpperCase()))
+  const result = reconcileOrders(relevantBackend, values, from, today)
   const grouped = groupSheetRows(values, from).orders
   const byRow = new Map(grouped.flatMap(group => group.rows.map(row => [row, group] as const)))
   const byOrder = new Map(backend.map(order => [order.order_id, order]))
@@ -202,7 +203,7 @@ export function planSheetSync(backend: SyncOrder[], source: string[][], links: S
     }
     if (group.statuses[0] === '取消' || !group.time.includes('自取')) continue
     // A phone linked to another website order is not enough to assume this is an offline order.
-    if (backend.some(order => order.status !== 'cancelled' && digits(order.phone) === group.phone &&
+    if (relevantBackend.some(order => !['cancelled', 'completed'].includes(order.status) && digits(order.phone) === group.phone &&
         (day(order.pickup_time) >= today || Number(order.final_price ?? order.total_price) === group.amount))) {
       addIssue(rows, 'POSSIBLE_WEBSITE_ORDER', undefined, group.date)
       continue

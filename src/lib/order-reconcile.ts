@@ -239,7 +239,8 @@ export function reconcileOrders(backend: BackendOrder[], values: unknown[][], fr
   for (const same of [byDate, byAmount]) {
     for (const sheet of [...openSheets]) {
       if (sheet.isB2b || !usablePhone(sheet.phone)) continue
-      const all = [...openBackend].filter(order => digits(order.phone) === sheet.phone && same(order, sheet))
+      const all = [...openBackend].filter(order => digits(order.phone) === sheet.phone && same(order, sheet) &&
+        (same !== byAmount || order.status !== 'completed'))
       const active = all.filter(order => order.status !== 'cancelled')
       // 改過日期的比對不碰已取消的單，避免把舊的取消單拉回來。
       const candidates = active.length || same === byAmount ? active : all
