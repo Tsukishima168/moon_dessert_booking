@@ -20,6 +20,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:security
       - run: npm run test:promotions
+      - run: npm run test:sheet-sync
       - name: Install isolated database test tools
         run: |
           sudo apt-get update
@@ -27,6 +28,7 @@ jobs:
           pg_config --bindir >> "$GITHUB_PATH"
       - run: npm run test:promotions:db
       - run: bash scripts/test-pickup-points.sh
+      - run: bash scripts/test-order-sheet-sync-db.sh
       - name: Build with offline fixtures
         run: npm run build
         env:
