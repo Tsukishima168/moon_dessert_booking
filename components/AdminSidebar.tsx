@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Bell,
   Megaphone,
+  Monitor,
   Zap,
 } from 'lucide-react';
 
@@ -55,6 +56,11 @@ const coreNavItems: NavItem[] = [
     label: '橫幅管理',
     href: '/admin/banners',
     icon: <ImageIcon size={20} />,
+  },
+  {
+    label: '門市電視看板',
+    href: '/admin/tv',
+    icon: <Monitor size={20} />,
   },
   {
     label: '設置',

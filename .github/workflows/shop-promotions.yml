@@ -21,6 +21,7 @@ jobs:
       - run: npm run test:security
       - run: npm run test:promotions
       - run: npm run test:sheet-sync
+      - run: node scripts/test-tv-display.mjs
       - name: Install isolated database test tools
         run: |
           sudo apt-get update
