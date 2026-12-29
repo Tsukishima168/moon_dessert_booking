@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react';
-import { trackShopEvent } from '@/lib/shop-analytics';
 import { useCartStore } from '@/store/cartStore';
 import { isDeliveryAvailableInSettings } from '@/lib/delivery-type';
 import Image from 'next/image';
@@ -344,19 +343,6 @@ export default function CartSidebar() {
                 <Link
                   href="/checkout"
                   onClick={() => {
-                    trackShopEvent('begin_checkout', {
-                      currency: 'TWD',
-                      value: finalPrice,
-                      coupon: promoCode || undefined,
-                      discount: discountAmount || undefined,
-                      items: items.map(item => ({
-                        item_id: item.id,
-                        item_name: item.name,
-                        item_variant: item.variant_name || '單一規格',
-                        price: item.price,
-                        quantity: item.quantity,
-                      })),
-                    });
                     closeCart();
                   }}
                   className="block w-full shop-cta py-3 sm:py-4 text-xs sm:text-sm tracking-widest transition-colors text-center"

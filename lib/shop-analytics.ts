@@ -1,9 +1,12 @@
 import { PAGE_LOCATION_DROP_PARAMS } from '@/lib/ga-hosts';
+import { catalogItemId } from '@/lib/catalog-item-id';
 import { trackMetaEvent } from '@/lib/meta-pixel';
 import { readKwAttrCookie } from '@/src/lib/attribution';
 
 export const SHOP_ANALYTICS_SITE_ID = 'shop';
 export const SHOP_ATTRIBUTION_STORAGE_KEY = 'moonmoon_attribution';
+
+const SESSION_UTM_KEY = 'shop_session_utm';
 
 const ATTRIBUTION_KEYS = [
   'from',
@@ -25,6 +28,7 @@ declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
     __KW_GA_ENABLED?: boolean;
+    __SHOP_INITIAL_SEARCH__?: string;
   }
 }
 
@@ -95,7 +99,27 @@ export function readShopAttribution(): ShopAttribution {
   };
 }
 
+/** Keep the currently tagged campaign through checkout, including payment redirects. */
+export function captureShopSessionUtm(): ShopAttribution {
+  if (typeof window === 'undefined') return {};
+  try {
+    const search = new URLSearchParams(window.__SHOP_INITIAL_SEARCH__ || window.location.search);
+    if (search.get('utm_source')) {
+      const campaign = Object.fromEntries(
+        ATTRIBUTION_KEYS.filter(key => key.startsWith('utm_')).map(key => [key, search.get(key)])
+      );
+      window.sessionStorage.setItem(SESSION_UTM_KEY, JSON.stringify(campaign));
+      return campaign;
+    }
+    const saved = window.sessionStorage.getItem(SESSION_UTM_KEY);
+    return saved ? JSON.parse(saved) as ShopAttribution : {};
+  } catch {
+    return {};
+  }
+}
+
 export function getShopAnalyticsContext(attribution: ShopAttribution = readShopAttribution()) {
+  attribution = { ...attribution, ...captureShopSessionUtm() };
   return {
     site_id: SHOP_ANALYTICS_SITE_ID,
     source_site: SHOP_ANALYTICS_SITE_ID,
@@ -128,11 +152,15 @@ export function trackShopEvent(
   // so callers like the purchase dedupe don't mark the event as tracked.
   if (window.__KW_GA_ENABLED !== true) return false;
 
+  const eventParams = ['view_item', 'add_to_cart', 'begin_checkout', 'purchase'].includes(eventName) && Array.isArray(params.items)
+    ? { ...params, items: params.items.map(item => ({ ...item, item_id: catalogItemId(item.item_id, item.item_variant) })) }
+    : params;
+
   window.gtag('event', eventName, renameReservedTrafficKeys({
     ...getShopAnalyticsContext(attribution),
-    ...params,
+    ...eventParams,
   }));
-  trackMetaEvent(eventName, params);
+  trackMetaEvent(eventName, eventParams);
   return true;
 }
 

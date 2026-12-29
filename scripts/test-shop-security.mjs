@@ -509,6 +509,83 @@ const attribution = analytics.readShopAttribution();
 assert.equal(attribution.mbti, 'ESTJ-A');
 assert.equal(attribution.utm_source, 'fixture-first-touch');
 assert.equal(attribution.utm_medium, null);
+// Offline analytics fixture: no requests to Meta, Google, or the order API.
+const testProductId = 'fdf76c2c-121e-4069-bdf0-5662c214c622';
+const testCartId = testProductId + '-00000000-0000-4000-8000-000000000000';
+const analyticsQueue = [];
+const analyticsSession = new Map();
+const analyticsImages = [];
+const analyticsWindow = {
+  __KW_GA_ENABLED: true,
+  __SHOP_INITIAL_SEARCH__: '?utm_source=facebook&utm_medium=social&utm_campaign=meta_shop_test',
+  location: new URL('https://shop.kiwimu.com/product/' + testProductId),
+  gtag: (...args) => analyticsQueue.push(args),
+  localStorage: { getItem: () => null },
+  sessionStorage: {
+    getItem: key => analyticsSession.get(key) ?? null,
+    setItem: (key, value) => analyticsSession.set(key, value),
+  },
+};
+const analyticsDocument = { cookie: '', createElement: () => ({}), head: { appendChild() {} } };
+const trackingGlobals = {
+  window: analyticsWindow,
+  document: analyticsDocument,
+  Image: class { set src(url) { analyticsImages.push(url); } },
+};
+const trackingCache = new Map();
+const tracker = load('lib/shop-analytics.ts', {}, {}, trackingCache, trackingGlobals);
+const pixel = load('lib/meta-pixel.ts', {}, {}, trackingCache, trackingGlobals);
+const catalog = load('lib/catalog-item-id.ts');
+assert.equal(catalog.catalogItemId(testProductId, '鐵盒'), testProductId + '-tin');
+assert.equal(catalog.catalogItemId(testProductId, '九吋'), testProductId + '-9inch');
+assert.equal(catalog.catalogItemId(testProductId, '單個'), testProductId + '-single');
+const testItem = (id, item_variant, price, quantity = 1) => ({
+  item_id: id, item_variant, price, quantity, item_name: 'fixture',
+});
+assert.equal(tracker.trackShopEvent('view_item', { currency: 'TWD', value: 170,
+  items: [testItem(testProductId, '200ml', 170), testItem(testProductId, '鐵盒', 450)] }), true);
+pixel.trackMetaPageView();
+tracker.trackShopEvent('add_to_cart', { currency: 'TWD', value: 340,
+  items: [testItem(testCartId, '200ml', 170, 2)] });
+analyticsWindow.__SHOP_INITIAL_SEARCH__ = '';
+analyticsWindow.location = new URL('https://shop.kiwimu.com/checkout');
+tracker.trackShopEvent('begin_checkout', { currency: 'TWD', value: 340,
+  items: [testItem(testCartId, '200ml', 170, 2)] });
+tracker.trackShopEvent('purchase', { currency: 'TWD', value: 340, transaction_id: 'offline-fixture',
+  items: [testItem(testCartId, '200ml', 170, 2)] });
+const metaEvents = analyticsWindow.fbq.queue.filter(event => event[0] === 'track');
+assert.equal(JSON.stringify(metaEvents.map(event => event[1])), JSON.stringify([
+  'PageView', 'ViewContent', 'AddToCart', 'PageView', 'InitiateCheckout', 'Purchase',
+]));
+for (const [_, name, data] of metaEvents.filter(event => event[1] !== 'PageView')) {
+  assert.equal(data.currency, 'TWD');
+  assert.equal(data.content_type, 'product');
+  assert.equal(data.content_ids[0], testProductId + '-200ml');
+  assert.equal(data.value, name === 'ViewContent' ? 170 : 340);
+}
+assert.equal(metaEvents[1][2].content_ids[1], testProductId + '-tin');
+assert.equal(metaEvents[1][2].contents[1].item_price, 450);
+assert.equal(analyticsQueue.length, 4);
+for (const [_, name, data] of analyticsQueue) {
+  assert.equal(data.utm_source, 'facebook');
+  assert.equal(data.utm_medium, 'social');
+  assert.equal(data.utm_campaign, 'meta_shop_test');
+  assert.equal(data.items[0].item_id, testProductId + '-200ml');
+  assert.equal(data.value, name === 'view_item' ? 170 : 340);
+}
+analyticsWindow.location = new URL('https://shop.kiwimu.com/order/success?orderId=offline-fixture&t=offline-secret');
+tracker.trackShopEvent('purchase', { currency: 'TWD', value: 340,
+  items: [testItem(testCartId, '200ml', 170, 2)] });
+const purchaseImage = new URL(analyticsImages[0]);
+assert.equal(purchaseImage.searchParams.get('cd[content_ids]'), JSON.stringify([testProductId + '-200ml']));
+assert.equal(purchaseImage.searchParams.get('dl'), 'https://shop.kiwimu.com/order/success');
+assert.ok(!purchaseImage.href.includes('offline-secret'));
+analyticsDocument.cookie = 'kw_internal=1';
+analyticsWindow.location = new URL('https://shop.kiwimu.com/checkout');
+tracker.trackShopEvent('add_to_cart', { currency: 'TWD', value: 170,
+  items: [testItem(testCartId, '200ml', 170)] });
+assert.equal(analyticsWindow.fbq.queue.filter(event => event[0] === 'track').length, 6);
+
 const linkedRoute = load('app/api/order/route.ts', {
   ...linkageStubs,
   '@/src/services/order.service': linkedService,

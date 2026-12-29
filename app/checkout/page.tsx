@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { useCartStore } from '@/store/cartStore';
+import CheckoutViewTracker from '@/components/checkout/checkout-view-tracker';
 import { CheckCircle, LogIn, MapPin, RefreshCw, Store, Tag, Truck, User } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -1128,6 +1129,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="shop-checkout min-h-screen bg-moon-black py-8 sm:py-12 lg:py-16">
+      <CheckoutViewTracker items={items} value={getFinalPrice()} coupon={promoCode} discount={discountAmount} />
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* 步驟引導 */}
         <div className="flex justify-center gap-2 sm:gap-8 mb-6 sm:mb-8">
