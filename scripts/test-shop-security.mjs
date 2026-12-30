@@ -539,6 +539,8 @@ const catalog = load('lib/catalog-item-id.ts');
 assert.equal(catalog.catalogItemId(testProductId, '鐵盒'), testProductId + '-tin');
 assert.equal(catalog.catalogItemId(testProductId, '九吋'), testProductId + '-9inch');
 assert.equal(catalog.catalogItemId(testProductId, '單個'), testProductId + '-single');
+assert.equal(catalog.catalogItemId(testProductId, undefined), testProductId);
+assert.equal(catalog.catalogItemId(testProductId, '   '), testProductId);
 const testItem = (id, item_variant, price, quantity = 1) => ({
   item_id: id, item_variant, price, quantity, item_name: 'fixture',
 });

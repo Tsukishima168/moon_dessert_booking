@@ -633,6 +633,7 @@ export default function CheckoutPage() {
     !dateValidation.valid
   );
 
+  // 訂單寫入刻意維持 UPGRADE_SPEC R4 30 天首次觸點（kw_attr）；GA4／Meta 則由 captureShopSessionUtm() 追蹤當次工作階段。
   const getAttribution = () => {
     return readShopAttribution();
   };
