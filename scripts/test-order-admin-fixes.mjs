@@ -596,7 +596,12 @@ await test('客人端金額統一為 NT$1,990；追蹤送出的數值不變', as
   };
   const bar = await mountPage('components/MobileCartBar.tsx', stubs, {});
   assert.match(bar.html(), />NT\$1,990</);
-  bar.find(node => node.props?.href === '/checkout')[0].props.onClick();
+  assert.equal(bar.find(node => node.props?.href === '/checkout').length, 1);
+  await mountPage('components/checkout/checkout-view-tracker.tsx', {
+    ...stubs,
+    '@/lib/shop-analytics': { trackShopEvent: (name, data) => { events.push(plain({ name, ...data })); return true; } },
+  }, {}, { items: [item], value: 1990, coupon: null, discount: 0 });
+  assert.equal(events[0].name, 'begin_checkout');
   assert.equal(events[0].value, 1990);
   assert.equal(events[0].items[0].price, 1990);
 

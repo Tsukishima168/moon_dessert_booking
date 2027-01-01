@@ -195,7 +195,7 @@ export default async function ProductPage({ params }: ProductPageParams) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(productSchema) }}
       />
-      <ProductViewTracker itemId={item.id} itemName={item.name} price={minPrice ?? 0} />
+      <ProductViewTracker itemId={item.id} itemName={item.name} price={minPrice ?? 0} variants={item.variants.filter(variant => isOrderablePrice(variant.price))} />
 
       {/* 商品主資訊 */}
       <section className="border-b border-moon-border">

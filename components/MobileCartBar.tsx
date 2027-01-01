@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { ShoppingBag } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
-import { trackShopEvent } from '@/lib/shop-analytics';
 import { formatPrice } from '@/lib/format-price';
 
 /**
@@ -15,7 +14,7 @@ import { formatPrice } from '@/lib/format-price';
  */
 export default function MobileCartBar() {
   const pathname = usePathname();
-  const { items, getTotalItems, getFinalPrice, promoCode, discountAmount, openCart } = useCartStore();
+  const { getTotalItems, getFinalPrice, openCart } = useCartStore();
   const [hasHydrated, setHasHydrated] = useState(false);
 
   useEffect(() => {
@@ -65,21 +64,6 @@ export default function MobileCartBar() {
         </button>
         <Link
           href="/checkout"
-          onClick={() => {
-            trackShopEvent('begin_checkout', {
-              currency: 'TWD',
-              value: finalPrice,
-              coupon: promoCode || undefined,
-              discount: discountAmount || undefined,
-              items: items.map((item) => ({
-                item_id: item.id,
-                item_name: item.name,
-                item_variant: item.variant_name || '單一規格',
-                price: item.price,
-                quantity: item.quantity,
-              })),
-            });
-          }}
           className="flex-1 flex items-center justify-center shop-cta text-sm tracking-widest font-medium transition-colors"
         >
           前往結帳

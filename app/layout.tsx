@@ -10,6 +10,7 @@ import MobileCartBar from '@/components/MobileCartBar';
 import GoogleAnalytics from '@/components/GoogleAnalytics';
 import { buildGaBootstrapScript } from '@/lib/ga-hosts';
 import FacebookPixel from '@/components/FacebookPixel';
+import LineTag from '@/components/LineTag';
 import AttributionSync from '@/components/AttributionSync';
 import { serializeJsonLd } from '@/lib/json-ld';
 
@@ -291,6 +292,8 @@ export default function RootLayout({
         <GoogleAnalytics />
         {/* Facebook Pixel */}
         <FacebookPixel />
+        {/* LINE Tag */}
+        <LineTag />
         {/* R4：跨站第一接觸歸因 cookie（kw_attr）寫入器 */}
         <AttributionSync />
 

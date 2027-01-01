@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { captureShopSessionUtm } from '@/lib/shop-analytics';
 import { writeKwAttrCookieFromLocation } from '@/src/lib/attribution';
 
 /**
@@ -13,6 +14,7 @@ import { writeKwAttrCookieFromLocation } from '@/src/lib/attribution';
 export default function AttributionSync() {
   useEffect(() => {
     writeKwAttrCookieFromLocation();
+    captureShopSessionUtm();
   }, []);
 
   return null;

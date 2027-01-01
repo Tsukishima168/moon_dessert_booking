@@ -24,9 +24,11 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
 .env
-# 備份檔不吃上面的 .env*.local 規則（結尾非 .local），需獨立忽略
+.env.*
+!.env.example
+!.env.local.example
+# 備份檔不吃上面的規則時，備份檔案也一律忽略
 .env*.bak*
 *.bak-*
 
