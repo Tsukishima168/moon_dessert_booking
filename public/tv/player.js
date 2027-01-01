@@ -67,7 +67,7 @@
         case 'gacha':
           if (gacha.status==='open'||gacha.status==='closed'||gacha.status==='upcoming') {
             var open=gacha.status==='open', left=gacha.remaining||{};
-            var rows=open?[{label:'今日提拉米蘇',value:labelStatus(left.tiramisu,' 份')},{label:'本週巴斯克',value:labelStatus(left.basque,' 個')},{note:'LINE@ 好友驗證後，下一營業日回訪可加碼一次；獎品與名額依活動頁。'}]:[{note:'每日基本一抽。LINE@ 好友驗證後，下一營業日回訪可加碼一次。'}];
+            var rows=open?[{label:'今日低糖千層',value:labelStatus(left.crepe,' 片')},{label:'本週巴斯克',value:labelStatus(left.basque,' 個')},{label:'本週神秘隱藏獎',value:labelStatus(left.mystery,' 個')},{note:'LINE@ 好友驗證後，下一營業日回訪可加碼一次；獎品與名額依活動頁。'}]:[{note:'每日基本一抽。LINE@ 好友驗證後，下一營業日回訪可加碼一次。'}];
             frames.push(frame('gacha','月島每日一抽',open?'今天有消費或自取？跟店員說「我要扭蛋」':gacha.status==='upcoming'?'活動即將開始':'目前非抽獎時間','gacha','gacha',rows));
           }
           break;
