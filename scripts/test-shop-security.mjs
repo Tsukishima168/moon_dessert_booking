@@ -535,6 +535,7 @@ const trackingGlobals = {
 const trackingCache = new Map();
 const tracker = load('lib/shop-analytics.ts', {}, {}, trackingCache, trackingGlobals);
 const pixel = load('lib/meta-pixel.ts', {}, {}, trackingCache, trackingGlobals);
+const lineTag = load('lib/line-tag.ts', {}, {}, trackingCache, trackingGlobals);
 const catalog = load('lib/catalog-item-id.ts');
 assert.equal(catalog.catalogItemId(testProductId, '鐵盒'), testProductId + '-tin');
 assert.equal(catalog.catalogItemId(testProductId, '九吋'), testProductId + '-9inch');
@@ -547,6 +548,7 @@ const testItem = (id, item_variant, price, quantity = 1) => ({
 assert.equal(tracker.trackShopEvent('view_item', { currency: 'TWD', value: 170,
   items: [testItem(testProductId, '200ml', 170), testItem(testProductId, '鐵盒', 450)] }), true);
 pixel.trackMetaPageView();
+lineTag.trackLinePageView();
 tracker.trackShopEvent('add_to_cart', { currency: 'TWD', value: 340,
   items: [testItem(testCartId, '200ml', 170, 2)] });
 analyticsWindow.__SHOP_INITIAL_SEARCH__ = '';
@@ -558,6 +560,13 @@ tracker.trackShopEvent('purchase', { currency: 'TWD', value: 340, transaction_id
 const metaEvents = analyticsWindow.fbq.queue.filter(event => event[0] === 'track');
 assert.equal(JSON.stringify(metaEvents.map(event => event[1])), JSON.stringify([
   'PageView', 'ViewContent', 'AddToCart', 'PageView', 'InitiateCheckout', 'Purchase',
+]));
+const lineInit = analyticsWindow._ltq.filter(event => event[0] === 'init');
+assert.equal(lineInit.length, 1);
+assert.equal(lineInit[0][1].tagId, lineTag.LINE_TAG_ID);
+const lineSent = analyticsWindow._ltq.filter(event => event[0] === 'send');
+assert.equal(JSON.stringify(lineSent.map(event => event[1] === 'cv' ? `cv:${event[2].type}` : event[1])), JSON.stringify([
+  'pv', 'cv:ViewContent', 'cv:AddToCart', 'pv', 'cv:InitiateCheckout', 'cv:Purchase',
 ]));
 for (const [_, name, data] of metaEvents.filter(event => event[1] !== 'PageView')) {
   assert.equal(data.currency, 'TWD');
@@ -582,11 +591,14 @@ const purchaseImage = new URL(analyticsImages[0]);
 assert.equal(purchaseImage.searchParams.get('cd[content_ids]'), JSON.stringify([testProductId + '-200ml']));
 assert.equal(purchaseImage.searchParams.get('dl'), 'https://shop.kiwimu.com/order/success');
 assert.ok(!purchaseImage.href.includes('offline-secret'));
+// LINE Tag must NOT fire on sensitive /order/success URL with secrets
+assert.equal(analyticsWindow._ltq.filter(event => event[0] === 'send').length, 6);
 analyticsDocument.cookie = 'kw_internal=1';
 analyticsWindow.location = new URL('https://shop.kiwimu.com/checkout');
 tracker.trackShopEvent('add_to_cart', { currency: 'TWD', value: 170,
   items: [testItem(testCartId, '200ml', 170)] });
 assert.equal(analyticsWindow.fbq.queue.filter(event => event[0] === 'track').length, 6);
+assert.equal(analyticsWindow._ltq.filter(event => event[0] === 'send').length, 6);
 
 const linkedRoute = load('app/api/order/route.ts', {
   ...linkageStubs,

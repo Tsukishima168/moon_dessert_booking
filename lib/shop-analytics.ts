@@ -1,6 +1,7 @@
 import { PAGE_LOCATION_DROP_PARAMS } from '@/lib/ga-hosts';
 import { catalogItemId } from '@/lib/catalog-item-id';
 import { trackMetaEvent } from '@/lib/meta-pixel';
+import { trackLineEvent } from '@/lib/line-tag';
 import { readKwAttrCookie } from '@/src/lib/attribution';
 
 export const SHOP_ANALYTICS_SITE_ID = 'shop';
@@ -161,6 +162,7 @@ export function trackShopEvent(
     ...eventParams,
   }));
   trackMetaEvent(eventName, eventParams);
+  trackLineEvent(eventName);
   return true;
 }
 
