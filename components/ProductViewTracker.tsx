@@ -20,13 +20,23 @@ export default function ProductViewTracker({ itemId, itemName, price, variants }
     trackShopEvent('view_item', {
       currency: 'TWD',
       value: price,
-      items: variants.map(variant => ({
-        item_id: itemId,
-        item_name: itemName,
-        item_variant: variant.variant_name,
-        price: variant.price,
-        quantity: 1,
-      })),
+      items:
+        variants.length > 0
+          ? variants.map(variant => ({
+              item_id: itemId,
+              item_name: itemName,
+              item_variant: variant.variant_name,
+              price: variant.price,
+              quantity: 1,
+            }))
+          : [
+              {
+                item_id: itemId,
+                item_name: itemName,
+                price,
+                quantity: 1,
+              },
+            ],
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId]);
