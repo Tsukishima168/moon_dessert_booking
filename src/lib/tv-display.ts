@@ -33,7 +33,7 @@ export interface TvProduct {
 export interface TvGacha {
   status: 'upcoming' | 'open' | 'closed' | 'ended' | 'unavailable';
   endsOn: string | null;
-  remaining: { tiramisu: number | null; basque: number | null };
+  remaining: { crepe: number | null; basque: number | null; mystery: number | null };
 }
 export interface TvReward { name: string; points: number; }
 export interface TvSnapshot {

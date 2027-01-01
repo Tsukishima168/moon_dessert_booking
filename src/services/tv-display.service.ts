@@ -6,7 +6,7 @@ import {
   type TvSettings, type TvProduct, type TvGacha, type TvReward, type TvSnapshot,
 } from '@/src/lib/tv-display';
 
-const CLOSED_GACHA: TvGacha = { status: 'unavailable', endsOn: null, remaining: { tiramisu: null, basque: null } };
+const CLOSED_GACHA: TvGacha = { status: 'unavailable', endsOn: null, remaining: { crepe: null, basque: null, mystery: null } };
 const GACHA_EVENT = 'tsuki-daily-2027';
 export async function readTvConfig() {
   const row = await fetchSettingVersion(TV_SETTING_KEY);
@@ -60,7 +60,7 @@ export async function readTvGacha(now = new Date()): Promise<TvGacha> {
   const { data: event, error } = await db.from('store_events').select('id,caps,starts_on,ends_on,is_active').eq('slug', GACHA_EVENT).maybeSingle();
   const today = taipeiDate(now);
   if (error || !event?.is_active || today < event.starts_on || today > event.ends_on || event.ends_on !== endsOn) return result;
-  async function remaining(prize: 'tiramisu' | 'basque', expected: 'day' | 'week') {
+  async function remaining(prize: 'crepe' | 'basque' | 'mystery', expected: 'day' | 'week') {
     const limit = event?.caps?.limits?.[prize];
     if (!limit || limit.per !== expected || !Number.isInteger(limit.max) || limit.max < 0 || limit.max > 1000) return null;
     const from = expected === 'week' ? taipeiWeekStart(now) : today;
@@ -68,8 +68,8 @@ export async function readTvGacha(now = new Date()): Promise<TvGacha> {
       .eq('event_id', event!.id).eq('kind', 'draw').eq('prize_id', prize).gte('played_on', from).lte('played_on', today);
     return countError || count === null ? null : Math.max(0, limit.max - count);
   }
-  const [tiramisu, basque] = await Promise.all([remaining('tiramisu', 'day'), remaining('basque', 'week')]);
-  return { ...result, remaining: { tiramisu, basque } };
+  const [crepe, basque, mystery] = await Promise.all([remaining('crepe', 'day'), remaining('basque', 'week'), remaining('mystery', 'week')]);
+  return { ...result, remaining: { crepe, basque, mystery } };
 }
 export async function readTvRewards(now = new Date()): Promise<TvReward[]> {
   // The shared Passport gate, plus the explicit earliest launch date, both must permit public redemption.
